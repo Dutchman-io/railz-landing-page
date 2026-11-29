@@ -316,6 +316,17 @@ export interface BusinessVerification {
   accountPurpose: string;
   accountPurposeOther?: string;
   sourceOfFunds: string;
+  /** yyyy-mm-dd */
+  incorporatedOn?: string;
+  taxId?: string;
+  conductsMoneyServices?: boolean;
+  moneyServicesDescription?: string;
+  flowOfFundsDocumentStorageKey?: string;
+  complianceControlsDescription?: string;
+  operatesInProhibitedCountry?: boolean;
+  /** Empty means none. */
+  highRiskActivities?: string[];
+  acceptTerms?: boolean;
   formationDocumentStorageKey: string;
   ownershipDocumentStorageKey?: string;
   natureOfBusinessDocumentStorageKey?: string;

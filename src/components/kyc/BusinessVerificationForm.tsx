@@ -20,8 +20,8 @@ import {
 
 /**
  * What a business adds for international verification: what it does, why it
- * sends money, where the money comes from, its incorporation papers, and the
- * people who own or run it. Our partner verifies a company through its owners
+ * sends money, where the money comes from, its tax number, its compliance
+ * answers, its incorporation papers, and the people who own or run it. Our partner verifies a company through its owners
  * and controllers, each with their own ID.
  *
  * Every document is uploaded as it is picked; the form holds only the keys.
@@ -59,6 +59,24 @@ const SOURCES_OF_FUNDS = [
   opt("GRANTS", "Grants"),
   opt("SALE_OF_ASSETS", "Sale of assets"),
   opt("TREASURY_RESERVES", "Company reserves"),
+];
+
+/** What our partner treats as high-risk business. */
+const HIGH_RISK_ACTIVITIES = [
+  opt("MONEY_SERVICES", "Money transfer or remittance"),
+  opt("THIRD_PARTY_PAYMENT_PROCESSING", "Processing payments for others"),
+  opt("HOLD_CLIENT_FUNDS", "Holding clients' money"),
+  opt("OPERATE_FOREIGN_EXCHANGE_VIRTUAL_CURRENCIES_BROKERAGE_OTC", "Currency exchange, crypto or OTC trading"),
+  opt("LENDING_BANKING", "Lending or banking"),
+  opt("INVESTMENT_SERVICES", "Investment services"),
+  opt("GAMBLING", "Gambling or betting"),
+  opt("ADULT_ENTERTAINMENT", "Adult entertainment"),
+  opt("WEAPONS_FIREARMS_AND_EXPLOSIVES", "Weapons, firearms or explosives"),
+  opt("PHARMACEUTICALS", "Pharmaceuticals"),
+  opt("MARIJUANA_OR_RELATED_SERVICES", "Cannabis or related products"),
+  opt("NICOTINE_TOBACCO_OR_RELATED_SERVICES", "Tobacco or nicotine"),
+  opt("PRECIOUS_METALS_PRECIOUS_STONES_JEWELRY", "Precious metals, stones or jewellery"),
+  opt("SAFE_DEPOSIT_BOX_RENTALS", "Safe deposit boxes"),
 ];
 
 const ID_TYPES = [opt("passport", "International passport"), opt("national_id", "National ID"), opt("drivers_license", "Driver's licence")];
@@ -114,6 +132,14 @@ const missingFrom = (
     accountPurpose: string | null;
     accountPurposeOther: string;
     sourceOfFunds: string | null;
+    incorporatedOn: string;
+    taxId: string;
+    moneyServices: boolean;
+    moneyServicesDescription: string;
+    flowOfFundsKey: string | null;
+    highRisk: boolean;
+    highRiskActivities: string[];
+    acceptTerms: boolean;
     formationKey: string | null;
     ownershipKey: string | null;
     attest: boolean;
@@ -128,6 +154,16 @@ const missingFrom = (
     missing.push("a description of that purpose");
   }
   if (!form.sourceOfFunds) missing.push("where the money comes from");
+  if (!form.incorporatedOn) missing.push("date of incorporation");
+  if (!form.taxId.trim()) missing.push("tax identification number (TIN)");
+  if (form.moneyServices) {
+    if (!form.moneyServicesDescription.trim()) missing.push("a description of the money services");
+    if (!form.flowOfFundsKey) missing.push("flow of funds document");
+  }
+  if (form.highRisk && form.highRiskActivities.length === 0) {
+    missing.push("which high-risk activities apply");
+  }
+  if (!form.acceptTerms) missing.push("acceptance of the terms");
   if (!form.formationKey) missing.push("incorporation certificate");
   if (!form.ownershipKey && !form.attest) {
     missing.push("a shareholder document, or confirmation of the owners");
@@ -203,6 +239,16 @@ export function BusinessVerificationForm({
   const [accountPurpose, setAccountPurpose] = useState<string | null>(null);
   const [accountPurposeOther, setAccountPurposeOther] = useState("");
   const [sourceOfFunds, setSourceOfFunds] = useState<string | null>(null);
+  const [incorporatedOn, setIncorporatedOn] = useState("");
+  const [taxId, setTaxId] = useState("");
+  const [moneyServices, setMoneyServices] = useState(false);
+  const [moneyServicesDescription, setMoneyServicesDescription] = useState("");
+  const [flowOfFundsKey, setFlowOfFundsKey] = useState<string | null>(null);
+  const [complianceControls, setComplianceControls] = useState("");
+  const [prohibitedCountry, setProhibitedCountry] = useState(false);
+  const [highRisk, setHighRisk] = useState(false);
+  const [highRiskActivities, setHighRiskActivities] = useState<string[]>([]);
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [formationKey, setFormationKey] = useState<string | null>(null);
   const [ownershipKey, setOwnershipKey] = useState<string | null>(null);
   const [natureKey, setNatureKey] = useState<string | null>(null);
@@ -243,7 +289,24 @@ export function BusinessVerificationForm({
   };
 
   const missing = missingFrom(
-    { businessType, description, accountPurpose, accountPurposeOther, sourceOfFunds, formationKey, ownershipKey, attest },
+    {
+      businessType,
+      description,
+      accountPurpose,
+      accountPurposeOther,
+      sourceOfFunds,
+      incorporatedOn,
+      taxId,
+      moneyServices,
+      moneyServicesDescription,
+      flowOfFundsKey,
+      highRisk,
+      highRiskActivities,
+      acceptTerms,
+      formationKey,
+      ownershipKey,
+      attest,
+    },
     people,
   );
 
@@ -257,6 +320,15 @@ export function BusinessVerificationForm({
       accountPurpose,
       accountPurposeOther: accountPurpose === "OTHER" ? accountPurposeOther.trim() : undefined,
       sourceOfFunds,
+      incorporatedOn,
+      taxId: taxId.trim(),
+      conductsMoneyServices: moneyServices,
+      moneyServicesDescription: moneyServices ? moneyServicesDescription.trim() : undefined,
+      flowOfFundsDocumentStorageKey: moneyServices && flowOfFundsKey ? flowOfFundsKey : undefined,
+      complianceControlsDescription: moneyServices && complianceControls.trim() ? complianceControls.trim() : undefined,
+      operatesInProhibitedCountry: prohibitedCountry,
+      highRiskActivities: highRisk ? highRiskActivities : [],
+      acceptTerms,
       formationDocumentStorageKey: formationKey,
       ownershipDocumentStorageKey: ownershipKey ?? undefined,
       natureOfBusinessDocumentStorageKey: natureKey ?? undefined,
@@ -314,6 +386,68 @@ export function BusinessVerificationForm({
         onChange={setSourceOfFunds}
         placeholder="Choose one"
       />
+      <DateField
+        label="Date of incorporation"
+        placeholder="As on your certificate"
+        value={incorporatedOn}
+        onChange={setIncorporatedOn}
+        maximumDate={new Date()}
+      />
+      <Input label="Tax identification number (TIN)" value={taxId} onChange={(e) => setTaxId(e.target.value)} maxLength={50} />
+
+      {section("Compliance")}
+      <Toggle
+        label="The business provides money services (remittance, payments or exchange for others)"
+        value={moneyServices}
+        onChange={setMoneyServices}
+      />
+      {moneyServices && (
+        <>
+          <Textarea
+            label="What money services do you provide?"
+            value={moneyServicesDescription}
+            onChange={(e) => setMoneyServicesDescription(e.target.value)}
+            maxLength={1000}
+          />
+          <Textarea
+            label="How do you check your customers? (optional)"
+            placeholder="e.g. ID checks and sanctions screening before onboarding"
+            value={complianceControls}
+            onChange={(e) => setComplianceControls(e.target.value)}
+            maxLength={1000}
+          />
+          <DocRow
+            label="Flow of funds"
+            hint="A diagram or document showing how money moves through the business."
+            value={flowOfFundsKey}
+            busy={uploading === "flow"}
+            disabled={uploading !== null}
+            onFile={pickInto("flow", "Your flow of funds", setFlowOfFundsKey)}
+          />
+        </>
+      )}
+      <Toggle
+        label="The business operates in a sanctioned or prohibited country"
+        value={prohibitedCountry}
+        onChange={setProhibitedCountry}
+      />
+      <Toggle
+        label="The business does any high-risk activity (gambling, crypto trading, weapons…)"
+        value={highRisk}
+        onChange={(v) => {
+          setHighRisk(v);
+          if (!v) setHighRiskActivities([]);
+        }}
+      />
+      {highRisk &&
+        HIGH_RISK_ACTIVITIES.map((a) => (
+          <Toggle
+            key={a.code}
+            label={a.name}
+            value={highRiskActivities.includes(a.code)}
+            onChange={(on) => setHighRiskActivities((list) => (on ? [...list, a.code] : list.filter((c) => c !== a.code)))}
+          />
+        ))}
 
       {section("Documents")}
       <DocRow
@@ -417,6 +551,12 @@ export function BusinessVerificationForm({
           Add another person
         </Button>
       )}
+
+      <Toggle
+        label="I confirm these details are true, and accept the terms of the partner that pays our international transfers on the business's behalf"
+        value={acceptTerms}
+        onChange={setAcceptTerms}
+      />
 
       <Alert>{uploadError}</Alert>
       {missing.length > 0 && <p className="text-sm text-warning">Still needed: {missing.join("; ")}.</p>}
