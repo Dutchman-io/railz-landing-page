@@ -553,10 +553,13 @@ export function BusinessVerificationForm({
       )}
 
       <Toggle
-        label="I confirm these details are true, and accept the terms of the partner that pays our international transfers on the business's behalf"
+        label="I confirm these details are true, and accept the ZemFi Terms of Service on the business's behalf, including the terms of our partners who pay international transfers"
         value={acceptTerms}
         onChange={setAcceptTerms}
       />
+      <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-primary underline">
+        Read the Terms of Service
+      </a>
 
       <Alert>{uploadError}</Alert>
       {missing.length > 0 && <p className="text-sm text-warning">Still needed: {missing.join("; ")}.</p>}
