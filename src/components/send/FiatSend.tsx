@@ -21,6 +21,7 @@ import {
   exchangeRateLabel,
   getWithdrawalQuote,
   sendFeeTotal,
+  deliverySpeed,
   initiateGlobalSend,
   isPurposeComplete,
   quoteGlobalSend,
@@ -583,6 +584,7 @@ export function FiatSend({ asset }: { asset: string }) {
   const withdrawalQuote = fiatQuote?.kind === "WITHDRAWAL" ? fiatQuote.quote : null;
   const globalQuote = fiatQuote?.kind === "GLOBAL" ? fiatQuote.quote : null;
   const globalRate = globalQuote ? exchangeRateLabel(globalQuote) : null;
+  const arrives = globalQuote ? deliverySpeed(corridor, globalQuote.deliveryRail) : null;
   // A send abroad's fees as the review shows them: one "Conversion fee" in
   // the sender's currency, or nothing when there are none. Should the
   // partner's fee be in a currency that cannot be converted, ours and
@@ -665,6 +667,9 @@ export function FiatSend({ asset }: { asset: string }) {
                   ? `≈ ${money(globalQuote.estimatedDestinationAmount, globalQuote.destinationCurrency)}`
                   : `Set in ${globalQuote.destinationCurrency} at payout`,
               ],
+              // How long it takes, where the route says; nothing rather than a
+              // guess where it does not.
+              ...(arrives ? ([["Arrives", arrives]] satisfies ReviewRow[]) : []),
             ] satisfies ReviewRow[])
           : []),
       ];
@@ -884,7 +889,7 @@ export function FiatSend({ asset }: { asset: string }) {
         note={
           isOwnAccountPayout
             ? "Usually arrives within the hour; some banks take longer."
-            : "Delivered by our local partner, usually within one to two business days."
+            : undefined
         }
         confirmLabel={
           withdrawalQuote ? `Withdraw ${money(withdrawalQuote.totalDebited, withdrawalQuote.currency)}` : "Confirm"
