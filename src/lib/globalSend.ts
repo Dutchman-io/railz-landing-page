@@ -50,6 +50,21 @@ export interface GlobalSendCorridor {
   region?: string;
   /** The recipient form, field by field; rendered by RecipientSchemaFields. */
   recipientSchema?: RecipientField[];
+  /** How it can be paid out (ACH, Wire, Pix, ...), default first, each with
+   * how long it usually takes. Absent from an older server. */
+  deliveryOptions?: { rail: string; label: string; speed?: string; default?: boolean }[];
+}
+
+/**
+ * How long a send on `rail` usually takes ("Usually within minutes"): the
+ * option the quote priced, else the corridor's default. Null where the
+ * route gives no speed -- shown as nothing rather than a guess.
+ */
+export function deliverySpeed(corridor: GlobalSendCorridor | undefined, rail?: string): string | null {
+  const options = Array.isArray(corridor?.deliveryOptions) ? corridor.deliveryOptions : [];
+  const option =
+    (rail && options.find((o) => o.rail === rail)) || options.find((o) => o.default === true) || options[0];
+  return typeof option?.speed === "string" && option.speed.trim() ? option.speed.trim() : null;
 }
 
 /** Beneficiary fields a recipient form can ask for. */
@@ -232,6 +247,9 @@ export interface GlobalSendQuote {
    * it itemises one. Null where its cut is inside its rate, or with no
    * estimate. Optional only so a server that predates it still parses. */
   providerFee?: { amount: number; currency: string } | null;
+  /** The delivery option this quote priced, where the corridor offers a
+   * choice. Absent from a server that predates delivery options. */
+  deliveryRail?: string;
 }
 
 export async function getWithdrawalQuote(
@@ -270,6 +288,44 @@ function formatRate(amount: number, currency: string): string {
   });
   const symbol = currencyMeta(currency)?.symbol;
   return symbol ? `${symbol}${digits}` : `${digits} ${currency}`;
+}
+
+/**
+ * Every fee on a send abroad as one figure, in the sender's own currency:
+ * ours, the transfer fee and the payout partner's (which covers delivery).
+ * The partner's is priced in dollars or the destination currency and is
+ * turned into the sender's with the quote's own rates. The margin is not
+ * added: it is inside the rate, which the review shows beside it.
+ *
+ * Null when the partner's fee is in a currency this cannot convert: the
+ * review then shows it on its own line rather than understate the total.
+ */
+export function sendFeeTotal(quote: GlobalSendQuote): number | null {
+  let total = (quote.partnerFee || 0) + (quote.transferFee || 0);
+  const fee = quote.providerFee;
+  if (fee && fee.amount > 0) {
+    const currency = fee.currency.toUpperCase();
+    if (currency === quote.sourceCurrency) {
+      total += fee.amount;
+    } else if (
+      currency === quote.destinationCurrency &&
+      quote.destinationRate &&
+      quote.destinationRate > 0 &&
+      quote.rate > 0
+    ) {
+      total += (fee.amount * quote.rate) / quote.destinationRate;
+    } else if (
+      (currency === "USD" || currency === quote.asset) &&
+      quote.rate > 0
+    ) {
+      // The asset is a dollar stablecoin: `rate` is the sender's currency
+      // per one of it.
+      total += fee.amount * quote.rate;
+    } else {
+      return null;
+    }
+  }
+  return total;
 }
 
 /**
