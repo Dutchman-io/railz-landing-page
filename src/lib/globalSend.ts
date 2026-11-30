@@ -273,6 +273,44 @@ function formatRate(amount: number, currency: string): string {
 }
 
 /**
+ * Every fee on a send abroad as one figure, in the sender's own currency:
+ * ours, the transfer fee and the payout partner's (which covers delivery).
+ * The partner's is priced in dollars or the destination currency and is
+ * turned into the sender's with the quote's own rates. The margin is not
+ * added: it is inside the rate, which the review shows beside it.
+ *
+ * Null when the partner's fee is in a currency this cannot convert: the
+ * review then shows it on its own line rather than understate the total.
+ */
+export function sendFeeTotal(quote: GlobalSendQuote): number | null {
+  let total = (quote.partnerFee || 0) + (quote.transferFee || 0);
+  const fee = quote.providerFee;
+  if (fee && fee.amount > 0) {
+    const currency = fee.currency.toUpperCase();
+    if (currency === quote.sourceCurrency) {
+      total += fee.amount;
+    } else if (
+      currency === quote.destinationCurrency &&
+      quote.destinationRate &&
+      quote.destinationRate > 0 &&
+      quote.rate > 0
+    ) {
+      total += (fee.amount * quote.rate) / quote.destinationRate;
+    } else if (
+      (currency === "USD" || currency === quote.asset) &&
+      quote.rate > 0
+    ) {
+      // The asset is a dollar stablecoin: `rate` is the sender's currency
+      // per one of it.
+      total += fee.amount * quote.rate;
+    } else {
+      return null;
+    }
+  }
+  return total;
+}
+
+/**
  * The exchange rate behind a quote, always priced in what the customer pays
  * with: one unit of the destination currency in the sender's currency
  * ("1 GHS = ₦103.20"), which is `rate` (sender per asset) over

@@ -20,6 +20,7 @@ import {
   PAYMENT_PURPOSE_OPTIONS,
   exchangeRateLabel,
   getWithdrawalQuote,
+  sendFeeTotal,
   initiateGlobalSend,
   isPurposeComplete,
   quoteGlobalSend,
@@ -581,6 +582,27 @@ export function FiatSend({ asset }: { asset: string }) {
     isStablecoin(currency) ? `${value} ${currency}` : formatMoney(value, currency);
   const withdrawalQuote = fiatQuote?.kind === "WITHDRAWAL" ? fiatQuote.quote : null;
   const globalQuote = fiatQuote?.kind === "GLOBAL" ? fiatQuote.quote : null;
+  const globalRate = globalQuote ? exchangeRateLabel(globalQuote) : null;
+  // A send abroad's fees as the review shows them: one "Conversion fee" in
+  // the sender's currency, or nothing when there are none. Should the
+  // partner's fee be in a currency that cannot be converted, ours and
+  // theirs are shown apart rather than one understated total.
+  const reviewFeeRows = (quote: GlobalSendQuote): ReviewRow[] => {
+    const cents = (n: number) => Math.round(n * 100) / 100;
+    const total = sendFeeTotal(quote);
+    if (total !== null) {
+      return isChargedFee(total) ? [["Conversion fee", money(cents(total), quote.sourceCurrency)]] : [];
+    }
+    const ours = (quote.partnerFee || 0) + (quote.transferFee || 0);
+    return [
+      ...(isChargedFee(ours)
+        ? ([["Conversion fee", money(cents(ours), quote.sourceCurrency)]] satisfies ReviewRow[])
+        : []),
+      ...(quote.providerFee
+        ? ([["Delivery fee", money(quote.providerFee.amount, quote.providerFee.currency)]] satisfies ReviewRow[])
+        : []),
+    ];
+  };
   const reviewRows: ReviewRow[] = isOwnAccountPayout
     ? [
         [
@@ -633,8 +655,10 @@ export function FiatSend({ asset }: { asset: string }) {
           : []),
         ...(globalQuote
           ? ([
-              // Just the two figures: fees are already out of what they receive.
               ["You send", money(globalQuote.sourceAmount, globalQuote.sourceCurrency)],
+              // Every fee as one line, already out of what they receive.
+              ...reviewFeeRows(globalQuote),
+              ...(globalRate ? ([["Rate", globalRate]] satisfies ReviewRow[]) : []),
               [
                 "They receive",
                 globalQuote.estimatedDestinationAmount !== null
