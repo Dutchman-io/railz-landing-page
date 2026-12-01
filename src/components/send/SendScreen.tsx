@@ -4,6 +4,10 @@ import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SecurityNudge } from "@/components/SecurityNudge";
 import { Card } from "@/components/ui/Card";
+import { Loading } from "@/components/ui/Spinner";
+import { Alert } from "@/components/ui/Alert";
+import { Button } from "@/components/ui/Button";
+import { friendlyErrorMessage } from "@/lib/api";
 import { useSendNetworks, type SendAsset } from "@/lib/send";
 import { CryptoSend } from "./CryptoSend";
 import { FiatSend } from "./FiatSend";
@@ -16,7 +20,7 @@ const MODES = [
 
 /** Send money: a fiat payout (own bank or abroad) or an on-chain send. */
 export function SendScreen() {
-  const { data } = useSendNetworks();
+  const { data, isLoading, isError, error, refetch } = useSendNetworks();
   const [sendMode, setSendMode] = useState<"CRYPTO" | "FIAT">("FIAT");
 
   // The coin the user picked, if any. Null until they choose: which coins
@@ -41,7 +45,18 @@ export function SendScreen() {
       <Card>
         <Segment label="Transfer Type" options={MODES} value={sendMode} onChange={setSendMode} />
       </Card>
-      {sendMode === "FIAT" ? (
+      {/* Which coins can be sent is the backend's to say: wait for it, and say
+          so if it cannot be loaded rather than offering an empty form. */}
+      {isLoading ? (
+        <Loading />
+      ) : isError && !data ? (
+        <div className="flex flex-col items-start gap-3">
+          <Alert>{friendlyErrorMessage(error, "Could not load what you can send.")}</Alert>
+          <Button variant="secondary" onClick={() => void refetch()}>
+            Try again
+          </Button>
+        </div>
+      ) : sendMode === "FIAT" ? (
         <FiatSend asset={asset} />
       ) : (
         <CryptoSend data={data} assets={assets} asset={asset} onAsset={setPicked} />

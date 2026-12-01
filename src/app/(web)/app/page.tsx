@@ -20,10 +20,12 @@ import {
 import { CurrencyPicker } from "@/components/common/CurrencyPicker";
 import { AssetIcon } from "@/components/common/AssetIcon";
 import { ListGroup, ListRow, SectionHeader } from "@/components/common/ListRow";
-import { ActionTile, FeatureAction, ICONS } from "@/components/dashboard/QuickActions";
+import { ActionTile, FeatureAction, ICONS, actionDisc } from "@/components/dashboard/QuickActions";
 import { VerificationJourneyCard } from "@/components/dashboard/VerificationJourneyCard";
 import { InternationalCard } from "@/components/dashboard/InternationalCard";
 import { RateStrip } from "@/components/dashboard/RateStrip";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 const eye = (hidden: boolean) => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -36,7 +38,7 @@ const eye = (hidden: boolean) => (
 export default function DashboardPage() {
   const { data: features } = useFeatures();
   const { user } = useAuth();
-  const { data: balances } = useBalances();
+  const { data: balances, isError: balancesFailed, refetch: refetchBalances } = useBalances();
   // The local fiat is whatever non-stablecoin balance the API surfaces. It
   // leads the currency options and is the default view until another is picked.
   const fiat = balances?.find((b) => !isStablecoin(b.currency));
@@ -78,41 +80,52 @@ export default function DashboardPage() {
   return (
     <div>
       <SecurityNudge dismissible />
-      {/* The balance leads, on the brand gradient: the one number the app exists to show. */}
-      <section className="relative overflow-hidden rounded-[2rem] bg-hero p-6 text-white shadow-[0_30px_60px_-30px_rgba(18,59,87,0.6)] sm:p-9">
-        {/* A dotted globe edge and a glow, after the landing page's hero. */}
+      {/* The balance leads, on a quiet card as on mobile: one soft brand glow,
+          the number in the foreground colour. */}
+      <section className="relative overflow-hidden rounded-[2rem] border border-border/70 bg-surface p-6 shadow-card sm:p-9">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-20 size-80 rounded-full opacity-40 [background-image:radial-gradient(rgba(255,255,255,0.55)_1.2px,transparent_1.3px)] [background-size:12px_12px] [mask-image:radial-gradient(circle,black_45%,transparent_70%)]"
+          className="pointer-events-none absolute -top-24 -left-16 size-80 rounded-full bg-primary/15 blur-3xl"
         />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 -left-16 size-72 rounded-full bg-[#7cb8e0]/25 blur-3xl" />
 
         <div className="relative flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <p className="font-display text-lg font-semibold text-white/85">Hi {user?.firstName ?? "there"} 👋</p>
+            <p className="font-display text-lg font-semibold">Hi {user?.firstName ?? "there"}</p>
             <div className="mt-6 flex items-center gap-2">
-              <p className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-white/70">Total balance</p>
+              <p className="text-sm font-medium text-muted">Total balance</p>
               <button
                 type="button"
                 onClick={toggleBalanceHidden}
                 aria-label={balanceHidden ? "Show balance" : "Hide balance"}
-                className="-m-2 p-2 text-white/70 hover:text-white"
+                className="-m-2 p-2 text-muted hover:text-foreground"
               >
                 {eye(balanceHidden)}
               </button>
             </div>
-            <p className="mt-1 truncate font-display text-5xl font-bold tracking-tight tabular sm:text-6xl">
-              {balanceHidden ? "••••••" : balance}
-            </p>
-            {!balanceHidden && total.amount !== null && total.unpriced.length > 0 && (
-              <p className="mt-2 text-sm text-white/70">Excluding {total.unpriced.join(", ")}: no rate available</p>
+            {balances === undefined && balancesFailed ? (
+              <div className="mt-3 flex flex-col items-start gap-3">
+                <p className="text-sm text-muted">We could not load your balance.</p>
+                <Button variant="secondary" size="sm" onClick={() => void refetchBalances()}>
+                  Try again
+                </Button>
+              </div>
+            ) : balances === undefined ? (
+              // First load: a placeholder in the number's place, not a bare dash.
+              <Skeleton className="mt-3 h-12 w-56 sm:h-14" label="Loading balance" />
+            ) : (
+              <p className="mt-1 truncate font-display text-5xl font-semibold tracking-tight tabular sm:text-6xl">
+                {balanceHidden ? "••••••" : balance}
+              </p>
             )}
-            {!balanceHidden && total.amount === null && (
-              <p className="mt-2 text-sm text-white/70">We could not price your balance just now.</p>
+            {!balanceHidden && total.amount !== null && total.unpriced.length > 0 && (
+              <p className="mt-2 text-sm text-subtle">Excluding {total.unpriced.join(", ")}: no rate available</p>
+            )}
+            {!balanceHidden && balances !== undefined && total.amount === null && (
+              <p className="mt-2 text-sm text-subtle">We could not price your balance just now.</p>
             )}
           </div>
           {currencyOptions.length > 1 && (
-            <div className="sm:w-56 [&_option]:text-black [&_select]:border-white/25 [&_select]:bg-white/15 [&_select]:text-white [&_select]:backdrop-blur">
+            <div className="sm:w-56">
               <CurrencyPicker options={currencyOptions} value={balanceCurrency} onChange={pickCurrency} />
             </div>
           )}
@@ -175,7 +188,7 @@ export default function DashboardPage() {
           <ListGroup>
             <ListRow
               left={
-                <span className="flex size-10 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-bright to-primary text-white">{ICONS.bank}</span>
+                <span className={`flex size-10 items-center justify-center rounded-full ${actionDisc}`}>{ICONS.bank}</span>
               }
               title="Bank accounts"
               subtitle="Where your withdrawals go"

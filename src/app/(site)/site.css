@@ -5,24 +5,28 @@
    other with plain <a> and every page arrives on a full load with only its
    own stylesheet. */
 
-/* Palette taken from the app itself: the soft blue-white ground, white cards
-   and the sky-blue accent (#0284C7 on light) of the app. A landing page should not look like
-   a different product than the app it sells. Single light world, painted
-   explicitly so it holds on either host ground.
+/* Palette: the signed-in app's light theme ((web)/globals.css, which mirrors
+   zemfi-mobile src/theme/colors.ts): warm ivory ground, paper cards, warm-stone
+   neutrals and the ink-blue brand accent (#1F5F8B). A landing page should not
+   look like a different product than the app it sells. Single light world,
+   painted explicitly so it holds on either host ground. --ink-2 and the two
+   blue washes have no app token; they are mixed from the app's values.
    The three font tokens lead with the next/font variables set on <html> by
    the layout (see src/components/site/fonts.ts). */
 :root{
   color-scheme:light;
-  --ground:#f4f6fa; --ground-2:#f8fafe; --card:#ffffff;
-  --line:#e4e9f2; --line-soft:#edf1f7;
-  --ink:#0b1424; --ink-2:#39455c; --muted:#6b7893;
-  --blue:#0284c7; --blue-bright:#0ea5e9; --blue-wash:#e0f2fe; --blue-edge:#bae6fd;
-  --amber:#b06f00; --amber-wash:#fdf3e0;
+  --ground:#f2ece2; --ground-2:#f7f3ec; --card:#fffdf9;
+  --line:#e9e1d4; --line-soft:#efe8dd;
+  --ink:#1e1a16; --ink-2:#4a4138; --muted:#74695c; --on-blue:#fffdf9;
+  --blue:#1f5f8b; --blue-bright:#2b78ad;
+  --blue-wash:color-mix(in srgb,var(--blue) 9%,var(--card));
+  --blue-edge:color-mix(in srgb,var(--blue) 24%,var(--card));
+  --amber:#b26a00; --amber-wash:#f0e7da;
   --display:var(--font-display),"Helvetica Neue",Arial,sans-serif;
   --body:var(--font-body),-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   --mono:var(--font-mono),ui-monospace,"SF Mono",Menlo,monospace;
   --gut:clamp(22px,6.5vw,80px);
-  --shadow:0 1px 2px rgba(11,20,36,.04),0 18px 40px -22px rgba(11,20,36,.28);
+  --shadow:0 1px 2px rgba(74,53,32,.04),0 18px 40px -22px rgba(74,53,32,.26);
 }
 *{box-sizing:border-box}
 img{max-width:100%}
@@ -39,8 +43,8 @@ body{
   padding-block:18px; border-bottom:1px solid var(--line-soft)}
 .brand{display:inline-flex; align-items:center; gap:11px; text-decoration:none}
 .tile img{display:block; width:100%; height:100%; object-fit:contain}
-.word{font-family:var(--display); font-weight:800; font-size:27px; letter-spacing:-.03em}
-.word b{color:var(--blue); font-weight:800}
+.word{font-family:var(--display); font-weight:600; font-size:27px; letter-spacing:-.03em}
+.word b{color:var(--blue); font-weight:600}
 
 footer{border-top:1px solid var(--line-soft); padding-block:26px 40px; display:flex;
   flex-wrap:wrap; gap:10px 28px; align-items:baseline; justify-content:space-between;

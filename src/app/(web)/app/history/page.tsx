@@ -8,7 +8,8 @@ import { featureState, useFeatures } from "@/lib/features";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ButtonLink, Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Loading, Spinner } from "@/components/ui/Spinner";
+import { Spinner } from "@/components/ui/Spinner";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 import { Alert } from "@/components/ui/Alert";
 import { friendlyErrorMessage } from "@/lib/api";
 import { stashTransaction } from "@/components/history/txStash";
@@ -79,7 +80,7 @@ export default function HistoryPage() {
       <PageHeader title="Transaction history" />
 
       {isLoading ? (
-        <Loading />
+        <SkeletonRows label="Loading transactions" />
       ) : isError && items.length === 0 ? (
         <div className="flex flex-col items-start gap-3">
           <Alert>{friendlyErrorMessage(error, "Could not load your transactions.")}</Alert>

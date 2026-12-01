@@ -21,7 +21,7 @@
   --danger: #b42318;
   --warning: #b26a00;
   --muted: #74695c;
-  --subtle: #a89c8d;
+  --subtle: #786c5f;
   --wash: #f0e7da;
   /* A warm glow on the ground, not a blue one. */
   --glow: rgba(196, 150, 100, 0.14);
@@ -29,6 +29,11 @@
   --shadow: 0 1px 2px rgba(74, 53, 32, 0.04), 0 18px 40px -24px rgba(74, 53, 32, 0.24);
   /* The hero: deep ink into the accent; ivory text stays readable across it. */
   --hero: linear-gradient(135deg, #123b57 0%, #1a5378 50%, #1f5f8b 100%);
+  /* Fixed brand blues for the always-dark hero panels (sidebar, sign-in
+     aside): unlike --primary they do not flip with the colour scheme. */
+  --brand-ink: #1f5f8b;
+  --brand-soft: #7cb8e0;
+  --brand-pale: #a9d2ee;
   color-scheme: light;
 }
 
@@ -48,7 +53,7 @@
     --danger: #f07a6a;
     --warning: #e3a44a;
     --muted: #a3978a;
-    --subtle: #6f6559;
+    --subtle: #8c8174;
     --wash: #221b16;
     --glow: rgba(214, 160, 110, 0.08);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 18px 40px -24px rgba(0, 0, 0, 0.7);
@@ -73,6 +78,9 @@
   --color-muted: var(--muted);
   --color-subtle: var(--subtle);
   --color-wash: var(--wash);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-pale: var(--brand-pale);
   --shadow-card: var(--shadow);
   --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-fraunces), Georgia, serif;
@@ -137,4 +145,10 @@ select.input {
 
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* Keyboard focus: visible on every control, never on mouse click. */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }

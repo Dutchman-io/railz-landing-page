@@ -26,24 +26,19 @@ const tile =
   "group flex flex-col items-center gap-2.5 rounded-3xl border border-border/70 bg-surface px-2 py-5 text-sm font-semibold shadow-card transition-all hover:-translate-y-0.5 hover:border-primary/40";
 
 /**
- * Each action in its own colour, so the row reads at a glance: earthy tones
- * that sit with the warm palette, the brand ink blue for Send.
+ * One brand style for every action, as on mobile (ActionButton): the icon in
+ * ink blue on a faint brand-tinted disc. Quiet "soon" actions use the plain
+ * wash instead.
  */
-const HUES: Record<string, string> = {
-  Send: "from-[#2b78ad] to-[#1f5f8b] shadow-[#1f5f8b]/30",
-  Receive: "from-[#4a9a76] to-[#2e7d5b] shadow-[#2e7d5b]/30",
-  Convert: "from-[#8a6aa3] to-[#6b4f85] shadow-[#6b4f85]/30",
-  Tokens: "from-[#d39a4a] to-[#b26a00] shadow-[#b26a00]/30",
-  Bills: "from-[#c8714f] to-[#a4502f] shadow-[#a4502f]/30",
-};
+export const actionDisc = "border border-primary/20 bg-primary/10 text-primary";
 
 /** One action tile: a link, or a button when the capability is coming soon. */
 export function ActionTile({ href, label, icon, soon, onSoon }: { href: string; label: string; icon: ReactNode; soon?: boolean; onSoon?: () => void }) {
   const body = (
     <>
       <span
-        className={`flex size-12 items-center justify-center rounded-2xl transition-transform group-hover:scale-105 ${
-          soon ? "bg-wash text-muted" : `bg-gradient-to-br text-white shadow-lg ${HUES[label] ?? HUES.Send}`
+        className={`flex size-12 items-center justify-center rounded-full transition-transform group-hover:scale-105 ${
+          soon ? "bg-wash text-muted" : actionDisc
         }`}
       >
         {icon}

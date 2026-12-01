@@ -17,7 +17,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#f4f6fa",
+  themeColor: "#f2ece2",
 };
 
 // Runs before first paint, as the old <head> script did: the scroll reveal
