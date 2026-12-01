@@ -1,5 +1,6 @@
 "use client";
 
+import { SecurityNudge } from "@/components/SecurityNudge";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useFeatures, featureState } from "@/lib/features";
@@ -76,6 +77,7 @@ export default function DashboardPage() {
 
   return (
     <div>
+      <SecurityNudge dismissible />
       {/* The balance leads, on the brand gradient: the one number the app exists to show. */}
       <section className="relative overflow-hidden rounded-[2rem] bg-hero p-6 text-white shadow-[0_30px_60px_-30px_rgba(18,59,87,0.6)] sm:p-9">
         {/* A dotted globe edge and a glow, after the landing page's hero. */}
