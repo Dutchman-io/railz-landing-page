@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { SecurityNudge } from "@/components/SecurityNudge";
 import { Card } from "@/components/ui/Card";
 import { useSendNetworks, type SendAsset } from "@/lib/send";
 import { CryptoSend } from "./CryptoSend";
@@ -34,6 +35,9 @@ export function SendScreen() {
         title="Send money"
         subtitle="Withdraw to your own bank account, pay someone abroad, or send crypto to a wallet address."
       />
+      {/* Not dismissible here: at the point money leaves, a user with no
+          second factor is nudged every time until they add one. */}
+      <SecurityNudge />
       <Card>
         <Segment label="Transfer Type" options={MODES} value={sendMode} onChange={setSendMode} />
       </Card>

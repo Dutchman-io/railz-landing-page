@@ -8,7 +8,10 @@ import {
   type TwoFactorSetup,
   disableTwoFactor,
   enableTwoFactor,
+  isTwoFactorRequired,
+  setEmailStepUp,
   setupTwoFactor,
+  stepUpPrompt,
   useTwoFactorStatus,
 } from "@/lib/twoFactor";
 import { friendlyErrorMessage } from "@/lib/api";
@@ -53,13 +56,46 @@ function OtpQr({ value }: { value: string }) {
 export default function TwoFactorPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const { data: enabled, isLoading } = useTwoFactorStatus();
+  const { data: status, isLoading } = useTwoFactorStatus();
+  const enabled = status?.enabled ?? false;
+  const emailStepUp = status?.emailStepUpEnabled ?? false;
   const [setup, setSetup] = useState<TwoFactorSetup | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ title: string; body: string } | null>(null);
+  // Turning the email requirement off needs a code: this field appears once
+  // the server asks.
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [offCode, setOffCode] = useState("");
+  const [offCodeAsked, setOffCodeAsked] = useState(false);
 
   const refreshStatus = () => queryClient.invalidateQueries({ queryKey: TWO_FACTOR_KEY });
+
+  const toggleEmailStepUp = async (next: boolean) => {
+    setEmailBusy(true);
+    setError(null);
+    try {
+      await setEmailStepUp(next, next ? undefined : offCode.trim() || undefined);
+      setOffCode("");
+      setOffCodeAsked(false);
+      await refreshStatus();
+      toast(
+        next
+          ? "We'll email you a code to confirm before money leaves your account."
+          : "An emailed code is no longer required to move money.",
+      );
+    } catch (err) {
+      if (!next && isTwoFactorRequired(err)) {
+        const prompt = await stepUpPrompt(err, offCodeAsked);
+        setOffCodeAsked(true);
+        setError({ title: prompt.title, body: prompt.message });
+      } else {
+        setError({ title: "Error", body: friendlyErrorMessage(err, "Please try again.") });
+      }
+    } finally {
+      setEmailBusy(false);
+    }
+  };
 
   const startSetup = async () => {
     setBusy(true);
@@ -175,6 +211,47 @@ export default function TwoFactorPage() {
           <Button onClick={() => void startSetup()} loading={busy}>
             Set up two-factor
           </Button>
+        </Card>
+      )}
+
+      {/* The lighter, self-serve option for people who don't want an
+          authenticator app. Hidden once 2FA is on, which already covers it. */}
+      {!isLoading && !enabled && (
+        <Card className="mt-4 flex flex-col gap-4">
+          <label className="flex items-start justify-between gap-4">
+            <span className="flex flex-col gap-1">
+              <span className="font-semibold">Email code before money moves</span>
+              <span className="text-sm text-muted">
+                We email a 6-digit code to confirm before a withdrawal, send or bill payment. No authenticator app
+                needed.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={emailStepUp}
+              disabled={emailBusy}
+              onChange={(e) => void toggleEmailStepUp(e.target.checked)}
+              className="mt-1 size-5 accent-primary"
+            />
+          </label>
+          {emailStepUp && offCodeAsked && (
+            <form
+              className="flex flex-col gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (offCode.trim().length >= 6 && !emailBusy) void toggleEmailStepUp(false);
+              }}
+            >
+              <CodeInput label="Code from your email" value={offCode} onChange={(e) => setOffCode(e.target.value)} />
+              <Button type="submit" variant="secondary" loading={emailBusy} disabled={offCode.trim().length < 6}>
+                Confirm turning it off
+              </Button>
+            </form>
+          )}
+          {emailStepUp && !offCodeAsked && (
+            <p className="text-sm text-muted">On. Turn off the switch to remove it (we&apos;ll ask for a code).</p>
+          )}
         </Card>
       )}
     </div>

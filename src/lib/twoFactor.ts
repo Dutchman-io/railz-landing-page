@@ -11,16 +11,43 @@ export interface TwoFactorSetup {
   otpauthUrl: string;
 }
 
+export interface TwoFactorStatus {
+  /** Authenticator (TOTP) 2FA is on. */
+  enabled: boolean;
+  /** The user opted in to an emailed code before money moves. */
+  emailStepUpEnabled: boolean;
+}
+
 export function useTwoFactorStatus() {
   return useQuery({
     queryKey: TWO_FACTOR_KEY,
     queryFn: async () => {
-      const res = await api.get<{ data: { enabled: boolean } }>(
-        '/authentication/2fa/status',
-      );
-      return res.data.enabled;
+      const res = await api.get<{
+        data: { enabled: boolean; emailStepUpEnabled?: boolean };
+      }>('/authentication/2fa/status');
+      return {
+        enabled: res.data.enabled,
+        // Absent from a server that predates the opt-in: treated as off.
+        emailStepUpEnabled: res.data.emailStepUpEnabled ?? false,
+      } satisfies TwoFactorStatus;
     },
   });
+}
+
+/**
+ * Turn the user's own "email code before money moves" requirement on or off.
+ * On needs nothing; off is sensitive, so it answers 403 TWO_FACTOR_REQUIRED
+ * (method email) until `twoFactorCode` is given — the usual step-up flow.
+ */
+export async function setEmailStepUp(
+  enabled: boolean,
+  twoFactorCode?: string,
+): Promise<void> {
+  await api.post(
+    '/authentication/2fa/email-step-up',
+    { enabled, ...(twoFactorCode ? { twoFactorCode } : {}) },
+    { retry: false },
+  );
 }
 
 export async function setupTwoFactor(): Promise<TwoFactorSetup> {
