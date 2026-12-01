@@ -406,7 +406,7 @@ function SendPanel({ holding }: { holding: TokenHolding }) {
 
 function SendForm({ holding }: { holding: TokenHolding }) {
   const queryClient = useQueryClient();
-  const { data: twoFactorEnabled } = useTwoFactorStatus();
+  const { data: twoFactorStatus } = useTwoFactorStatus();
   const [toAddress, setToAddress] = useState("");
   const [amount, setAmount] = useState("");
   const [code, setCode] = useState("");
@@ -420,7 +420,10 @@ function SendForm({ holding }: { holding: TokenHolding }) {
   // Asked for up front with an authenticator app; on the web without one,
   // once the server has emailed a code.
   const [codeAsked, setCodeAsked] = useState(false);
-  const needsCode = !!twoFactorEnabled || codeAsked;
+  const needsCode =
+    !!twoFactorStatus?.enabled ||
+    !!twoFactorStatus?.emailStepUpEnabled ||
+    codeAsked;
 
   const getQuote = async () => {
     if (value === null) return;
