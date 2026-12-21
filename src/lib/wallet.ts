@@ -119,13 +119,15 @@ export interface VirtualAccount {
   status: string;
 }
 
-// The user's NGN funding account — created on first request (needs approved BVN).
-export function useVirtualAccount() {
+// The user's funding account in `currency` (NGN, GHS, KES, TZS, RWF) —
+// created on first request (NGN needs an approved BVN).
+export function useVirtualAccount(currency: string) {
   return useQuery<VirtualAccount>({
-    queryKey: ["virtual-account"],
+    queryKey: ["virtual-account", currency],
     queryFn: async () => {
       const res = await api.get<{ data: VirtualAccount }>(
         "/user/virtual-account",
+        { params: { currency } },
       );
       return res.data;
     },
