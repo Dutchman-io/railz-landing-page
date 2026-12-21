@@ -66,7 +66,11 @@ export default function ReceivePage() {
   const options = useMemo(() => {
     const onchain = catalogue.filter((c) => c.arrival === "onchain");
     const foreign = catalogue.filter((c) => c.arrival === "receiving" || currencies.includes(c.code));
-    const mine = catalogue.filter((c) => c.code === localFiat);
+    // Their own currency, then every currency they can hold an account in.
+    const mine = [
+      ...catalogue.filter((c) => c.code === localFiat),
+      ...catalogue.filter((c) => c.arrival === "virtual_account"),
+    ];
     const seen = new Set<string>();
     return [...mine, ...foreign, ...onchain].filter((c) => (seen.has(c.code) ? false : (seen.add(c.code), true)));
   }, [localFiat, currencies, catalogue]);
@@ -78,7 +82,8 @@ export default function ReceivePage() {
 
   const meta = currency ? currencyMeta(currency) : undefined;
   const isCrypto = meta?.arrival === "onchain";
-  const isLocalFiat = !!currency && currency === localFiat;
+  // Paid in like the user's own fiat: straight into a balance, no opening.
+  const isLocalFiat = !!currency && (currency === localFiat || meta?.arrival === "virtual_account");
   const account = useMemo(() => accounts.find((a) => a.currency === currency) ?? null, [accounts, currency]);
 
   const invalidate = async () => {

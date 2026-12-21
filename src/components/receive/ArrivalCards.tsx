@@ -47,9 +47,9 @@ function AccountBlock({ bank, number, name }: { bank?: string | null; number: st
   );
 }
 
-/** Persistent virtual account (NGN/GHS/KES/TZS) — reused for every payment. */
+/** Persistent virtual account (NGN/GHS/KES/TZS/RWF) — reused for every payment. */
 export function VirtualAccountCard({ currency }: { currency: string }) {
-  const { data: account, isLoading, error } = useVirtualAccount();
+  const { data: account, isLoading, error } = useVirtualAccount(currency);
   const copy = useCopy();
   return (
     <Card className="flex flex-col gap-4">
