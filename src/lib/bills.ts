@@ -283,3 +283,58 @@ export async function fetchBill(reference: string): Promise<BillPayment> {
   );
   return res.data;
 }
+
+/** A bill paid with a held coin: how much of it is sold. */
+export interface CryptoBillQuote {
+  bill: BillQuote;
+  asset: string;
+  /** Units of `asset` sold: the bill total plus 2%. */
+  cryptoAmount: number;
+  /** Naira the sale should bring in; the rest after the bill stays in the balance. */
+  estimatedNaira: number;
+}
+
+export interface CryptoBillResult {
+  bill: BillPayment;
+  asset: string;
+  cryptoSold: number;
+  nairaCredited: number;
+  /** Naira left in the balance after the bill. */
+  leftover: number;
+}
+
+/** Read-only: nothing is sold until payBillWithCrypto. */
+export async function quoteBillWithCrypto(input: {
+  type: BillType;
+  categoryId: string;
+  productCode?: string;
+  amount?: number;
+  asset: string;
+}): Promise<CryptoBillQuote> {
+  const res = await api.get<{ data: CryptoBillQuote }>("/bills/crypto-quote", {
+    params: input,
+    retry: true,
+  });
+  return res.data;
+}
+
+/**
+ * Sells the coin into the naira balance, then pays the bill from it. If the
+ * bill fails after the sale, the error says the naira is in the balance.
+ */
+export async function payBillWithCrypto(input: {
+  type: BillType;
+  categoryId: string;
+  productCode?: string;
+  amount?: number;
+  customerIdentifier: string;
+  asset: string;
+  twoFactorCode?: string;
+  reference: string;
+}): Promise<CryptoBillResult> {
+  const res = await api.post<{ data: CryptoBillResult }>("/bills/crypto", input, {
+    idempotencyKey: input.reference,
+    retry: false,
+  });
+  return res.data;
+}

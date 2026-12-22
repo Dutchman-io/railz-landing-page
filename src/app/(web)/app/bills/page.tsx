@@ -16,7 +16,7 @@ import { featureState, useFeatures } from "@/lib/features";
 import { useActionReference } from "@/lib/idempotency";
 import { isTwoFactorRequired, stepUpPrompt } from "@/lib/twoFactor";
 import { BALANCES_KEY, balanceOf, useBalances } from "@/lib/wallet";
-import { formatMoney } from "@/lib/currency";
+import { currencyMeta, formatMoney, isStablecoin } from "@/lib/currency";
 import { useAuth } from "@/state/auth";
 import {
   BILL_TYPES,
@@ -27,7 +27,9 @@ import {
   needsValidation,
   nigerianMobile,
   payBill,
+  payBillWithCrypto,
   quoteBill,
+  quoteBillWithCrypto,
   RECENT_BILLS_KEY,
   useBillCategories,
   useBillProducts,
@@ -39,10 +41,21 @@ import {
   type BillQuote,
   type BillType,
   type BillValidation,
+  type CryptoBillQuote,
   type RecentBill,
 } from "@/lib/bills";
 
 const naira = (n: number) => formatMoney(n, "NGN");
+
+/** Coins that can pay a bill: sold into naira first, then the bill is paid. */
+const isPayingCoin = (currency: string): boolean => {
+  const meta = currencyMeta(currency);
+  // Tokens (BTC, ETH, ...) are not in the currency catalogue; fiat is. cNGN
+  // is naira already and does not sell through this route.
+  return meta ? meta.kind === "stablecoin" && meta.peggedTo !== "NGN" : true;
+};
+
+const coinAmount = (n: number, coin: string) => `${n.toLocaleString("en-US", { maximumFractionDigits: 8 })} ${coin}`;
 
 /**
  * Airtime, data, cable TV and electricity from the NGN balance: pick the
@@ -53,6 +66,8 @@ const naira = (n: number) => formatMoney(n, "NGN");
 export default function BillsPage() {
   const { data: features } = useFeatures();
   const feature = featureState(features, "bills");
+  const sellOn = featureState(features, "offramp").enabled;
+  const tokensOn = featureState(features, "tokens").enabled;
   if (feature.status === "COMING_SOON") return <BillsComingSoon />;
   if (feature.status === "OFF") {
     return (
@@ -67,7 +82,7 @@ export default function BillsPage() {
       </div>
     );
   }
-  return <BillsForm />;
+  return <BillsForm sellOn={sellOn} tokensOn={tokensOn} />;
 }
 
 function Header({ balance }: { balance?: number }) {
@@ -103,13 +118,32 @@ function TypeTile({ type, selected, onClick, soon }: { type: BillType; selected?
   );
 }
 
-function BillsForm() {
+function BillsForm({ sellOn, tokensOn }: { sellOn: boolean; tokensOn: boolean }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const { data: balances } = useBalances();
   const balance = balanceOf(balances, "NGN");
   const ownPhone = nigerianMobile(user?.phoneNumber);
   const reference = useActionReference("bill");
+  /** "NGN", or a held coin sold into naira to pay the bill. */
+  const [payChoice, setPayWith] = useState("NGN");
+  const coins = useMemo(
+    () =>
+      (balances ?? [])
+        .filter(
+          (b) =>
+            b.balance > 0 &&
+            b.currency !== "NGN" &&
+            isPayingCoin(b.currency) &&
+            (isStablecoin(b.currency) ? sellOn : tokensOn),
+        )
+        .map((b) => b.currency),
+    [balances, sellOn, tokensOn],
+  );
+  // A coin no longer held (or switched off) falls back to naira.
+  const payWith = coins.includes(payChoice) ? payChoice : "NGN";
+  const [cryptoQuote, setCryptoQuote] = useState<CryptoBillQuote | null>(null);
+  const [leftover, setLeftover] = useState<number | null>(null);
 
   const [type, setType] = useState<BillType>("AIRTIME");
   const [category, setCategory] = useState<BillCategory | null>(null);
@@ -227,12 +261,20 @@ function BillsForm() {
     }
     setQuoting(true);
     try {
-      const q = await quoteBill({
+      const priced = {
         type,
         categoryId: category.id,
         productCode: product?.code,
         amount: fixedPrice ? undefined : faceValue,
-      });
+      };
+      if (payWith !== "NGN") {
+        const cq = await quoteBillWithCrypto({ ...priced, asset: payWith });
+        setCryptoQuote(cq);
+        setQuote(cq.bill);
+        return;
+      }
+      setCryptoQuote(null);
+      const q = await quoteBill(priced);
       if (q.totalDebited > balance) {
         return setFormError(`You need ${naira(q.totalDebited)}, and your balance is ${naira(balance)}.`);
       }
@@ -259,11 +301,24 @@ function BillsForm() {
       customerIdentifier,
     };
     try {
-      const paid = await payBill({
-        ...input,
-        twoFactorCode: sentCode || undefined,
-        reference: reference.referenceFor(JSON.stringify(input)),
-      });
+      let paid: BillPayment;
+      if (payWith !== "NGN") {
+        const keyed = { ...input, asset: payWith };
+        const r = await payBillWithCrypto({
+          ...keyed,
+          twoFactorCode: sentCode || undefined,
+          reference: reference.referenceFor(JSON.stringify(keyed)),
+        });
+        paid = r.bill;
+        setLeftover(r.leftover > 0 ? r.leftover : null);
+      } else {
+        paid = await payBill({
+          ...input,
+          twoFactorCode: sentCode || undefined,
+          reference: reference.referenceFor(JSON.stringify(input)),
+        });
+        setLeftover(null);
+      }
       reference.settle();
       setNeeds2fa(false);
       setTwoFactorCode("");
@@ -283,12 +338,15 @@ function BillsForm() {
           title: "Payment failed",
           body: friendlyErrorMessage(err, "Something went wrong. Your balance was not affected."),
         });
+        // A coin may have been sold into naira: show the new balances.
+        if (payWith !== "NGN") void queryClient.invalidateQueries({ queryKey: BALANCES_KEY });
       }
     }
   };
 
   const payAnother = () => {
     setResult(null);
+    setLeftover(null);
     setProduct(null);
     setIdentifier(null);
     setValidation(null);
@@ -307,10 +365,11 @@ function BillsForm() {
     rows.push(["Amount", naira(quote.amount)]);
     rows.push(["Fee", quote.fee > 0 ? naira(quote.fee) : "Free"]);
     rows.push(["Total", naira(quote.totalDebited)]);
+    if (cryptoQuote) rows.push(["Paid with", coinAmount(cryptoQuote.cryptoAmount, cryptoQuote.asset)]);
     return rows;
-  }, [quote, category, info, value, validation, product]);
+  }, [quote, cryptoQuote, category, info, value, validation, product]);
 
-  if (result) return <BillResult bill={result} onDone={payAnother} />;
+  if (result) return <BillResult bill={result} leftover={leftover} onDone={payAnother} />;
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -448,6 +507,31 @@ function BillsForm() {
           </Card>
         ) : null}
 
+        {coins.length > 0 ? (
+          <Card className="flex flex-col gap-2">
+            <p className="text-sm font-medium">Pay with</p>
+            <div className="flex flex-wrap gap-2">
+              {["NGN", ...coins].map((c) => (
+                <Pill
+                  key={c}
+                  label={c === "NGN" ? "Naira balance" : c}
+                  selected={payWith === c}
+                  onClick={() => {
+                    setPayWith(c);
+                    setFormError(null);
+                  }}
+                />
+              ))}
+            </div>
+            {payWith !== "NGN" ? (
+              <p className="text-sm text-muted">
+                We sell a little more {payWith} than the bill (2%) in case the price moves. What is left stays in your
+                naira balance.
+              </p>
+            ) : null}
+          </Card>
+        ) : null}
+
         {payNotice && (
           <Alert tone={needs2fa && payNotice.title !== "Payment failed" ? "info" : "danger"}>
             <p className="font-semibold">{payNotice.title}</p>
@@ -469,10 +553,19 @@ function BillsForm() {
         visible={!!quote}
         title={`Pay ${naira(quote?.totalDebited ?? 0)}`}
         rows={reviewRows}
-        note="Paid from your naira balance. Most bills are delivered within a minute."
+        note={
+          cryptoQuote
+            ? `Your ${cryptoQuote.asset} is sold for naira, then the bill is paid. About ${naira(
+                Math.max(0, cryptoQuote.estimatedNaira - cryptoQuote.bill.totalDebited),
+              )} stays in your naira balance.`
+            : "Paid from your naira balance. Most bills are delivered within a minute."
+        }
         confirmLabel="Pay now"
         onConfirm={pay}
-        onClose={() => setQuote(null)}
+        onClose={() => {
+          setQuote(null);
+          setCryptoQuote(null);
+        }}
       />
     </div>
   );
@@ -506,7 +599,7 @@ const STATUS_COPY: Record<BillPayment["status"], { title: string; body: string }
   },
 };
 
-function BillResult({ bill, onDone }: { bill: BillPayment; onDone: () => void }) {
+function BillResult({ bill, leftover, onDone }: { bill: BillPayment; leftover: number | null; onDone: () => void }) {
   const toast = useToast();
   const copy = STATUS_COPY[bill.status];
   const copyToken = async (token: string) => {
@@ -528,6 +621,7 @@ function BillResult({ bill, onDone }: { bill: BillPayment; onDone: () => void })
           <p className="text-sm text-muted">
             {[bill.billerName, bill.productName, bill.customerName ?? bill.customerIdentifier].filter(Boolean).join(" · ")}
           </p>
+          {leftover ? <p className="text-sm text-muted">{naira(leftover)} from the sale is in your naira balance.</p> : null}
         </Card>
         {bill.token ? (
           <Card className="flex flex-col gap-3">
