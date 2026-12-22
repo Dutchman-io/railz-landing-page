@@ -178,9 +178,10 @@ function InvoiceForm({ initial }: { initial?: SalesInvoice }) {
       // replace: "back" from the invoice should go to the list, not into a
       // form that would save a second copy.
       router.replace(`/app/invoices/${saved.id}`);
+      // Saving stays on until the invoice page replaces this one: turning it
+      // off here let a second click save a second copy.
     } catch (err) {
       setSaveError(friendlyErrorMessage(err, "Something went wrong. Please try again."));
-    } finally {
       setSaving(false);
     }
   };
