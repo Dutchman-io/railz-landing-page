@@ -111,6 +111,16 @@ function InvoiceDetail() {
     }
   };
 
+  const copyPayLink = async () => {
+    if (!invoice.paymentLinkUrl) return;
+    try {
+      await navigator.clipboard.writeText(invoice.paymentLinkUrl);
+      toast("Pay link copied");
+    } catch {
+      toast("Could not copy the pay link. Try again.", "danger");
+    }
+  };
+
   // The share sheet where the browser has one (phones, mostly); otherwise the
   // same message copied, ready to paste into WhatsApp or an email.
   const shareLink = async (sent: SalesInvoice = invoice) => {
@@ -318,6 +328,11 @@ function InvoiceDetail() {
                 Copy link
               </Button>
             </div>
+            {invoice.paymentLinkUrl ? (
+              <Button variant="secondary" size="sm" block disabled={disabled} onClick={() => void copyPayLink()}>
+                Copy pay link
+              </Button>
+            ) : null}
             <div className="grid grid-cols-2 gap-2">
               {invoice.clientEmail ? (
                 <Button variant="secondary" size="sm" loading={busy === "remind"} disabled={disabled} onClick={remind}>

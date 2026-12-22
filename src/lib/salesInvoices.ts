@@ -45,6 +45,9 @@ export interface SalesInvoice {
   total: string;
   /** The public link, once sent. */
   payUrl: string | null;
+  /** Pays the invoice online (card, transfer, other currencies). NGN invoices,
+   * once sent, when Bridge could open one. */
+  paymentLinkUrl?: string | null;
   paymentDetails: { currency: string; rows: PaymentRow[] } | null;
   sentAt: string | null;
   lastEmailedAt: string | null;
@@ -269,5 +272,8 @@ export function shareMessage(
     `Payment reference: ${invoice.reference}`,
     "",
     `View and pay: ${invoice.payUrl ?? ""}`,
+    ...(invoice.paymentLinkUrl
+      ? [`Pay online: ${invoice.paymentLinkUrl}`]
+      : []),
   ].join("\n");
 }
