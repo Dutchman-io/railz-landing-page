@@ -131,8 +131,8 @@ export default function TermsPage() {
               <ul>
                 <li>You can withdraw to a bank account in your own name that you have added in the app.</li>
                 <li>A withdrawal fee applies, made up of a percentage of the amount plus a fixed amount. It is{" "}
-                  <strong>deducted from the amount you withdraw</strong>. The app shows the fee and the amount you will receive
-                  before you confirm.</li>
+                  <strong>added on top of the amount you withdraw</strong>, so your bank receives the full amount. The app
+                  shows the fee and the total taken from your balance before you confirm.</li>
                 <li>You are responsible for the bank details you give us. Check them carefully: we may not be able to recover
                   money paid to the wrong account because of details you entered.</li>
                 <li>Withdrawals are usually processed quickly, but can take longer because of bank delays, checks we must carry

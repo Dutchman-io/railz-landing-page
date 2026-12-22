@@ -199,17 +199,17 @@ export const PAYMENT_PURPOSE_ERROR_CODES: ReadonlySet<string> = new Set([
 
 /**
  * Price of a withdrawal to the sender's own bank account (GET
- * /user/withdraw/quote). The fee comes OUT of the amount: the balance is
- * debited `totalDebited` (what the user typed) and the bank receives `amount`.
+ * /user/withdraw/quote). The fee is charged ON TOP: the bank receives
+ * `amount` (what the user typed) and the balance is debited `totalDebited`.
  * A global send to an own-account corridor settles as exactly this withdrawal,
  * so this is its price too.
  */
 export interface WithdrawalQuote {
   currency: string;
-  /** What the bank account receives: the amount less the fee. */
+  /** What the bank account receives: the amount asked for. */
   amount: number;
   fee: number;
-  /** What leaves the balance -- the amount asked for. */
+  /** What leaves the balance: amount + fee. */
   totalDebited: number;
   feeBps: number;
   feeFlat: number;
