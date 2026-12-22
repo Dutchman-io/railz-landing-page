@@ -613,11 +613,12 @@ export function FiatSend({ asset }: { asset: string }) {
         ],
         ...(withdrawalQuote
           ? ([
-              ["Amount", money(withdrawalQuote.totalDebited, withdrawalQuote.currency)],
+              // The fee is charged on top: the bank gets what was typed.
+              ["You receive", money(withdrawalQuote.amount, withdrawalQuote.currency)],
               ...(isChargedFee(withdrawalQuote.fee)
                 ? ([["Withdrawal fee", money(withdrawalQuote.fee, withdrawalQuote.currency)]] satisfies ReviewRow[])
                 : []),
-              ["You receive", money(withdrawalQuote.amount, withdrawalQuote.currency)],
+              ["Total", money(withdrawalQuote.totalDebited, withdrawalQuote.currency)],
             ] satisfies ReviewRow[])
           : []),
       ]
@@ -887,9 +888,11 @@ export function FiatSend({ asset }: { asset: string }) {
         title={isOwnAccountPayout ? "Withdraw to bank" : `Send to ${countryName(targetCountry)}`}
         rows={reviewRows}
         note={
-          isOwnAccountPayout
-            ? "Usually arrives within the hour; some banks take longer."
-            : undefined
+          withdrawalQuote && withdrawalQuote.totalDebited > fiatAvailable
+            ? `With the fee this is more than your ${formatMoney(fiatAvailable, fiatCurrency)} balance. Withdraw a little less.`
+            : isOwnAccountPayout
+              ? "Usually arrives within the hour; some banks take longer."
+              : undefined
         }
         confirmLabel={
           withdrawalQuote ? `Withdraw ${money(withdrawalQuote.totalDebited, withdrawalQuote.currency)}` : "Confirm"
