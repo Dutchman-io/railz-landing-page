@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { bankNotice } from "@/lib/bankNotices";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -422,6 +423,12 @@ export function AddAccountForm({
             Payouts to {selectedCountry.name} ({fiatCurrency}) are verified by the settlement provider during
             processing.
           </div>
+        )}
+
+        {isNgn && bankNotice(selectedBank) && (
+          <p role="alert" className="text-sm text-warning">
+            {bankNotice(selectedBank)}
+          </p>
         )}
 
         {isNgn && selectedBank && accountNumber.length === 10 && (

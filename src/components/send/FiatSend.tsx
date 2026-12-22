@@ -38,6 +38,7 @@ import { useKycSummary } from "@/lib/kyc";
 import { saveRecipient, touchRecipient, useInvalidateRecipients, useRecipients, type Recipient } from "@/lib/recipients";
 import { isTwoFactorRequired, stepUpPrompt } from "@/lib/twoFactor";
 import { BALANCES_KEY, balanceOf, useBalances } from "@/lib/wallet";
+import { bankNotice } from "@/lib/bankNotices";
 import { useAuth } from "@/state/auth";
 import type { PaymentPurpose } from "@/types/api";
 import { EMPTY_CHINA_DETAILS, chinaBeneficiaryFields, chinaMissing, type ChinaSupplierDetails } from "./ChinaSupplierFields";
@@ -737,6 +738,11 @@ export function FiatSend({ asset }: { asset: string }) {
             </div>
           ) : (
             <p className={hint}>You have no default payout account yet. Add one to withdraw.</p>
+          )}
+          {bankNotice({ code: defaultAccount?.bankCode }) && (
+            <p role="alert" className={hint}>
+              {bankNotice({ code: defaultAccount?.bankCode })}
+            </p>
           )}
           <Link href="/app/bank-accounts" className="w-fit text-sm font-medium text-primary">
             {defaultAccount ? "Change default account" : "Add a bank account"}
