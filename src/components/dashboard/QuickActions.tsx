@@ -20,6 +20,7 @@ export const ICONS = {
   tokens: icon("M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM18.1 10.4a6 6 0 1 1-7.7 7.7M7 7h2v4"),
   bills: icon("M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6M9 12h6"),
   bank: icon("M3 10h18M5 10v8M9 10v8M15 10v8M19 10v8M3 21h18M12 3 3 8h18l-9-5Z"),
+  invoice: icon("M6 3h8l4 4v14H6V3Zm8 0v4h4M9 12h6M9 16h6"),
 };
 
 const tile =

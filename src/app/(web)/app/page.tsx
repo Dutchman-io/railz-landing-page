@@ -26,6 +26,7 @@ import { InternationalCard } from "@/components/dashboard/InternationalCard";
 import { RateStrip } from "@/components/dashboard/RateStrip";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Modal } from "@/components/ui/Modal";
 
 const eye = (hidden: boolean) => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -76,6 +77,9 @@ export default function DashboardPage() {
     .filter((b) => b.balance > 0 || b.currency === fiatCurrency)
     .sort((a, b) => rank(a.currency) - rank(b.currency));
   const tokensLive = featureState(features, "tokens").status === "LIVE";
+  const invoicing = featureState(features, "invoicing");
+  const showInvoices = user?.accountType === "BUSINESS" && invoicing.status !== "OFF";
+  const [explainingInvoices, setExplainingInvoices] = useState(false);
 
   return (
     <div>
@@ -186,6 +190,19 @@ export default function DashboardPage() {
 
           <SectionHeader title="More" />
           <ListGroup>
+            {/* Getting paid is what a business opens the app for. Personal
+                accounts never see it: the server refuses them. */}
+            {showInvoices && (
+              <ListRow
+                left={
+                  <span className={`flex size-10 items-center justify-center rounded-full ${actionDisc}`}>{ICONS.invoice}</span>
+                }
+                title="Invoices"
+                subtitle={invoicing.status === "COMING_SOON" ? "Coming soon" : "Bill a customer and see who has paid"}
+                href={invoicing.status === "COMING_SOON" ? undefined : "/app/invoices"}
+                onClick={invoicing.status === "COMING_SOON" ? () => setExplainingInvoices(true) : undefined}
+              />
+            )}
             <ListRow
               left={
                 <span className={`flex size-10 items-center justify-center rounded-full ${actionDisc}`}>{ICONS.bank}</span>
@@ -197,6 +214,17 @@ export default function DashboardPage() {
           </ListGroup>
         </div>
       </div>
+
+      <Modal
+        open={explainingInvoices}
+        onClose={() => setExplainingInvoices(false)}
+        title="Invoices"
+        footer={<Button onClick={() => setExplainingInvoices(false)}>OK</Button>}
+      >
+        <p className="text-muted">
+          {invoicing.message?.trim() || "This is not available yet. We will let you know when it is."}
+        </p>
+      </Modal>
     </div>
   );
 }
