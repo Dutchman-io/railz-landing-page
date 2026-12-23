@@ -38,6 +38,7 @@ import { useKycSummary } from "@/lib/kyc";
 import { saveRecipient, touchRecipient, useInvalidateRecipients, useRecipients, type Recipient } from "@/lib/recipients";
 import { isTwoFactorRequired, stepUpPrompt } from "@/lib/twoFactor";
 import { BALANCES_KEY, balanceOf, useBalances } from "@/lib/wallet";
+import { bankNotice, useBankPayoutIssues } from "@/lib/bankNotices";
 import { useAuth } from "@/state/auth";
 import type { PaymentPurpose } from "@/types/api";
 import { EMPTY_CHINA_DETAILS, chinaBeneficiaryFields, chinaMissing, type ChinaSupplierDetails } from "./ChinaSupplierFields";
@@ -169,6 +170,8 @@ export function FiatSend({ asset }: { asset: string }) {
   // The rail pays this account and no other, so it is shown rather than asked
   // for. If there is none, the send cannot proceed and the form says so.
   const defaultAccount = accounts.find((a) => a.isDefault) ?? null;
+  const { data: bankIssues } = useBankPayoutIssues();
+  const defaultAccountNotice = bankNotice({ code: defaultAccount?.bankCode }, bankIssues);
 
   // The sender's local fiat, read off their balances rather than assumed.
   const fiatBalance = balances?.find((b) => !isStablecoin(b.currency));
@@ -737,6 +740,11 @@ export function FiatSend({ asset }: { asset: string }) {
             </div>
           ) : (
             <p className={hint}>You have no default payout account yet. Add one to withdraw.</p>
+          )}
+          {defaultAccountNotice && (
+            <p role="alert" className={hint}>
+              {defaultAccountNotice}
+            </p>
           )}
           <Link href="/app/bank-accounts" className="w-fit text-sm font-medium text-primary">
             {defaultAccount ? "Change default account" : "Add a bank account"}
