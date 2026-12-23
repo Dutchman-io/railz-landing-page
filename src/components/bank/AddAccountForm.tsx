@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { bankNotice } from "@/lib/bankNotices";
+import { bankNotice, useBankPayoutIssues } from "@/lib/bankNotices";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -92,6 +92,8 @@ export function AddAccountForm({
   const minAccountLen = isNgn ? 10 : 6;
 
   const [selectedBank, setSelectedBank] = useState<Bank | null>(null);
+  const { data: bankIssues } = useBankPayoutIssues();
+  const selectedBankNotice = bankNotice(selectedBank, bankIssues);
   const [query, setQuery] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [routingNumber, setRoutingNumber] = useState(""); // US ACH / Wire routing number
@@ -425,9 +427,9 @@ export function AddAccountForm({
           </div>
         )}
 
-        {isNgn && bankNotice(selectedBank) && (
+        {isNgn && selectedBankNotice && (
           <p role="alert" className="text-sm text-warning">
-            {bankNotice(selectedBank)}
+            {selectedBankNotice}
           </p>
         )}
 
