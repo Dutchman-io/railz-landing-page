@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/state/auth";
 import { AppShell } from "@/components/AppShell";
 import { Loading } from "@/components/ui/Spinner";
+import { HoldBanner } from "@/components/account/HoldBanner";
 
 /** Everything under /app needs a session; without one, go to sign-in and come back. */
 export default function SignedInLayout({ children }: { children: React.ReactNode }) {
@@ -19,5 +20,10 @@ export default function SignedInLayout({ children }: { children: React.ReactNode
   }, [status, router, pathname]);
 
   if (status !== "authenticated") return <Loading label="Signing you in" />;
-  return <AppShell>{children}</AppShell>;
+  return (
+    <AppShell>
+      <HoldBanner />
+      {children}
+    </AppShell>
+  );
 }
