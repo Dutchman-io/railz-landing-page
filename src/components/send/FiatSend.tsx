@@ -275,15 +275,17 @@ export function FiatSend({ asset }: { asset: string }) {
     : PAYMENT_PURPOSE_OPTIONS;
   const purposeReady = !needsPurpose || isPurposeComplete(purpose, purposeNote);
 
-  const canInitiatePayout =
+  // The review opens even when the balance is short, so the user can see the
+  // rate and fees first; only the confirm waits for the money.
+  const canReview =
     !!corridor &&
     missingPayoutFields.length === 0 &&
     amountValid &&
-    !overFiatBalance &&
     !sendStopped &&
     !submitting &&
     (!needsInvoice || invoice !== null) &&
     purposeReady;
+  const canInitiatePayout = canReview && !overFiatBalance;
 
   /**
    * Ask the user to verify further, and take them there. Checked on tap
@@ -524,7 +526,7 @@ export function FiatSend({ asset }: { asset: string }) {
   // The tier gate runs before the review, so nobody reviews a send they
   // cannot make.
   const openFiatReview = async () => {
-    if (!canInitiatePayout || quoting) return;
+    if (!canReview || quoting) return;
     if (tierShortfall) {
       promptTierUpgrade(tierShortfall.need, tierShortfall.have);
       return;
@@ -885,7 +887,7 @@ export function FiatSend({ asset }: { asset: string }) {
       <Button
         block
         loading={submitting || quoting}
-        disabled={!canInitiatePayout || quoting}
+        disabled={!canReview || quoting}
         onClick={() => void openFiatReview()}
       >
         {isOwnAccountPayout ? "Withdraw to bank" : "Review payout"}
@@ -898,13 +900,16 @@ export function FiatSend({ asset }: { asset: string }) {
         note={
           withdrawalQuote && withdrawalQuote.totalDebited > fiatAvailable
             ? `With the fee this is more than your ${formatMoney(fiatAvailable, fiatCurrency)} balance. Withdraw a little less.`
-            : isOwnAccountPayout
-              ? "Usually arrives within the hour; some banks take longer."
-              : undefined
+            : overFiatBalance
+              ? `This is more than your ${formatMoney(fiatAvailable, fiatCurrency)} balance. Add money to send it.`
+              : isOwnAccountPayout
+                ? "Usually arrives within the hour; some banks take longer."
+                : undefined
         }
         confirmLabel={
           withdrawalQuote ? `Withdraw ${money(withdrawalQuote.totalDebited, withdrawalQuote.currency)}` : "Confirm"
         }
+        confirmDisabled={overFiatBalance || (!!withdrawalQuote && withdrawalQuote.totalDebited > fiatAvailable)}
         onConfirm={handleGlobalPayout}
         onClose={() => {
           setReviewOpen(false);

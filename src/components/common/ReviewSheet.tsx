@@ -18,6 +18,7 @@ export function ReviewSheet({
   rows,
   note,
   confirmLabel,
+  confirmDisabled,
   onConfirm,
   onClose,
 }: {
@@ -27,13 +28,15 @@ export function ReviewSheet({
   /** What happens next, e.g. how long delivery takes. */
   note?: string;
   confirmLabel: string;
+  /** Shown but not yet possible, e.g. the balance is short: the note says why. */
+  confirmDisabled?: boolean;
   onConfirm: () => Promise<void> | void;
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
 
   const confirm = async () => {
-    if (busy) return;
+    if (busy || confirmDisabled) return;
     setBusy(true);
     try {
       await onConfirm();
@@ -50,7 +53,7 @@ export function ReviewSheet({
       title={title}
       footer={
         <>
-          <Button onClick={() => void confirm()} loading={busy}>
+          <Button onClick={() => void confirm()} loading={busy} disabled={confirmDisabled}>
             {confirmLabel}
           </Button>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
