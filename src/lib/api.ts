@@ -165,12 +165,23 @@ export const setNinRequiredHandler = (handler: (() => void) | null): void => {
 // Silent access-token refresh. On a 401 we exchange the stored refresh token for
 // a fresh pair before giving up — so an expired access token is renewed in the
 // background instead of bouncing the user to sign-in. Concurrent 401s share one
-// in-flight refresh (no stampede).
-let refreshPromise: Promise<boolean> | null = null;
+// in-flight refresh (no stampede), and tabs take turns through a Web Lock: the
+// server revokes the whole session when a rotated refresh token is presented
+// twice, so two tabs refreshing with the same one would sign both out.
+//
+// "invalid" (the server refused the refresh token) is the only outcome that
+// ends the session. "unavailable" (offline, timeout, 5xx, throttled) keeps it:
+// the request fails like any network error and the next one tries again.
+type RefreshOutcome = "refreshed" | "invalid" | "unavailable";
+let refreshPromise: Promise<RefreshOutcome> | null = null;
 
-async function refreshAccessToken(): Promise<boolean> {
+async function refreshAccessToken(staleAccessToken: string | null): Promise<RefreshOutcome> {
+  // Another tab (or an earlier refresh) already replaced the token that was
+  // refused: replay with that one rather than spend the refresh token again.
+  const current = await secureStorage.getAccessToken();
+  if (current && current !== staleAccessToken) return "refreshed";
   const refreshToken = await secureStorage.getRefreshToken();
-  if (!refreshToken) return false;
+  if (!refreshToken) return "invalid";
   try {
     // X-Device-Name matters here too: rotating the token rewrites the session
     // row, so without it the device would revert to the bare User-Agent.
@@ -188,7 +199,10 @@ async function refreshAccessToken(): Promise<boolean> {
       },
       DEFAULT_TIMEOUT_MS,
     );
-    if (!res.ok) return false;
+    // 400 (malformed), 401 (expired, revoked, reused) and 403 are the server
+    // saying no to this token. Anything else says nothing about it.
+    if (res.status === 400 || res.status === 401 || res.status === 403) return "invalid";
+    if (!res.ok) return "unavailable";
     let json: unknown = null;
     try {
       json = text ? JSON.parse(text) : null;
@@ -197,20 +211,26 @@ async function refreshAccessToken(): Promise<boolean> {
     }
     const data = (json as { data?: unknown })?.data ?? json;
     const tokens = data as { accessToken?: string; refreshToken?: string };
-    if (!tokens?.accessToken) return false;
+    if (!tokens?.accessToken) return "unavailable";
     await secureStorage.setAccessToken(tokens.accessToken);
     if (tokens.refreshToken) {
       await secureStorage.setRefreshToken(tokens.refreshToken);
     }
-    return true;
+    return "refreshed";
   } catch {
-    return false;
+    return "unavailable";
   }
 }
 
-function ensureRefreshed(): Promise<boolean> {
+function ensureRefreshed(staleAccessToken: string | null): Promise<RefreshOutcome> {
   if (!refreshPromise) {
-    refreshPromise = refreshAccessToken().finally(() => {
+    const run = () => refreshAccessToken(staleAccessToken);
+    const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+    // request() resolves with the callback's result (typed as a nested promise).
+    const pending = locks
+      ? (locks.request("zemfi-token-refresh", run) as unknown as Promise<RefreshOutcome>)
+      : run();
+    refreshPromise = pending.finally(() => {
       refreshPromise = null;
     });
   }
@@ -345,8 +365,12 @@ async function rawRequest<T>(
       // Try a silent refresh once (but never for the refresh call itself, and not
       // on an already-retried request). Success → replay the original request.
       if (!isRetry && endpoint !== "/authentication/refresh") {
-        const refreshed = await ensureRefreshed();
-        if (refreshed) return rawRequest<T>(endpoint, options, true);
+        const outcome = await ensureRefreshed(token);
+        if (outcome === "refreshed") return rawRequest<T>(endpoint, options, true);
+        if (outcome === "unavailable") {
+          // Not a verdict on the session: fail like the network error it is.
+          throw new TypeError("Could not renew the session");
+        }
       }
       await secureStorage.clear();
       unauthorizedHandler?.();

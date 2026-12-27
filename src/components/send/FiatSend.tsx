@@ -11,7 +11,7 @@ import { ReviewSheet, type ReviewRow } from "@/components/common/ReviewSheet";
 import { apiErrorCode, friendlyErrorMessage } from "@/lib/api";
 import { useAccounts } from "@/lib/banks";
 import { countryName } from "@/lib/countryDisplay";
-import { formatMoney, isStablecoin } from "@/lib/currency";
+import { formatMoney, isStablecoin, parseAmountInput } from "@/lib/currency";
 import { featureState, useFeatures } from "@/lib/features";
 import { isChargedFee } from "@/lib/fees";
 import {
@@ -51,6 +51,12 @@ import { Segment } from "./Segment";
 import { RecipientChips } from "./RecipientChips";
 import { recipientBeneficiary, recipientProblems, type RecipientValues } from "./RecipientSchemaFields";
 import { EMPTY_PAYOUT_FIELDS, type PayoutFields } from "./payout";
+
+// How long a reviewed price may stay open before confirming needs a fresh look.
+const REVIEW_MAX_AGE_MS = 60_000;
+// Read only from event handlers; a module function so the render-purity lint
+// does not mistake those for render.
+const now = () => Date.now();
 
 const ADDRESS_LABEL: Record<string, string> = {
   street: "recipient's street address",
@@ -139,9 +145,15 @@ export function FiatSend({ asset }: { asset: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   // The server's price for the payout under review: fetched when the review
-  // opens, so what the sheet shows is what the server will charge.
+  // opens, so what the sheet shows is what the server will charge. `amount`
+  // is frozen with it: in "they receive" mode the live amount is re-solved
+  // as quotes refresh, and the send must be exactly what was reviewed.
   const [fiatQuote, setFiatQuote] = useState<
-    { kind: "WITHDRAWAL"; quote: WithdrawalQuote } | { kind: "GLOBAL"; quote: GlobalSendQuote } | null
+    | ((
+        | { kind: "WITHDRAWAL"; quote: WithdrawalQuote }
+        | { kind: "GLOBAL"; quote: GlobalSendQuote }
+      ) & { amount: number; quotedAt: number })
+    | null
   >(null);
   const [quoting, setQuoting] = useState(false);
   const [prompt, setPrompt] = useState<PromptSpec | null>(null);
@@ -223,7 +235,7 @@ export function FiatSend({ asset }: { asset: string }) {
         ].filter(Boolean);
   // "They receive": the naira that buys about that much, from live quotes.
   const receiveMode = amountMode === "receive" && !isOwnAccountPayout && targetCountry !== "";
-  const receiveTarget = Number(receiveText);
+  const receiveTarget = parseAmountInput(receiveText);
   const solve = useReceiveSolve({
     target: receiveTarget,
     destinationCountry: targetCountry,
@@ -235,7 +247,7 @@ export function FiatSend({ asset }: { asset: string }) {
   const solvedFor = receiveMode && solve.data && solve.data.target === receiveTarget ? solve.data : null;
   const amountText = receiveMode ? (solvedFor ? String(solvedFor.amount) : "") : amount;
   // The amount is its own gate: present, numeric, and greater than zero.
-  const payoutAmount = Number(amountText);
+  const payoutAmount = parseAmountInput(amountText);
   // The rate on the amount form, from a live quote as the user types.
   const preview = useGlobalSendPreview({
     amount: payoutAmount,
@@ -285,7 +297,6 @@ export function FiatSend({ asset }: { asset: string }) {
     !submitting &&
     (!needsInvoice || invoice !== null) &&
     purposeReady;
-  const canInitiatePayout = canReview && !overFiatBalance;
 
   /**
    * Ask the user to verify further, and take them there. Checked on tap
@@ -341,7 +352,18 @@ export function FiatSend({ asset }: { asset: string }) {
   };
 
   const handleGlobalPayout = async () => {
-    if (!canInitiatePayout) return;
+    // Send exactly what the review showed, never the live figure.
+    const reviewed = fiatQuote;
+    if (!reviewed || !canReview || reviewed.amount > fiatAvailable) return;
+    const sendAmount = reviewed.amount;
+    // A price left open too long has moved: make them look again.
+    if (now() - reviewed.quotedAt > REVIEW_MAX_AGE_MS) {
+      setPrompt({
+        title: "Check the price again",
+        message: "Rates move, and this price is more than a minute old. Review the payout again to see the latest.",
+      });
+      return;
+    }
     if (tierShortfall) {
       promptTierUpgrade(tierShortfall.need, tierShortfall.have);
       return;
@@ -405,7 +427,7 @@ export function FiatSend({ asset }: { asset: string }) {
           : {};
       const reference = payoutReference.referenceFor(
         JSON.stringify({
-          amount: payoutAmount,
+          amount: sendAmount,
           destinationCountry: targetCountry,
           asset,
           beneficiary,
@@ -415,7 +437,7 @@ export function FiatSend({ asset }: { asset: string }) {
         }),
       );
       const result = await initiateGlobalSend({
-        amount: payoutAmount,
+        amount: sendAmount,
         destinationCountry: targetCountry,
         asset,
         reference,
@@ -479,8 +501,8 @@ export function FiatSend({ asset }: { asset: string }) {
       setPrompt({
         title: isOwnAccountPayout ? "Withdrawal initiated" : "Payout submitted",
         message: isOwnAccountPayout
-          ? `${formatMoney(payoutAmount, fiatCurrency)} is on its way to your bank account.`
-          : `${formatMoney(payoutAmount, fiatCurrency)} is on its way. Our ${result.corridor} partner will pay the recipient in ${result.currency}.`,
+          ? `${formatMoney(sendAmount, fiatCurrency)} is on its way to your bank account.`
+          : `${formatMoney(sendAmount, fiatCurrency)} is on its way. Our ${result.corridor} partner will pay the recipient in ${result.currency}.`,
         buttons: toSave
           ? [
               {
@@ -538,13 +560,16 @@ export function FiatSend({ asset }: { asset: string }) {
     // Price it first. Nobody confirms a payout without seeing the fee and
     // what arrives, and those are the server's numbers, not ours to guess.
     setQuoting(true);
+    const amount = payoutAmount;
     try {
       setFiatQuote(
         isOwnAccountPayout
-          ? { kind: "WITHDRAWAL", quote: await getWithdrawalQuote(payoutAmount) }
+          ? { kind: "WITHDRAWAL", quote: await getWithdrawalQuote(amount), amount, quotedAt: now() }
           : {
               kind: "GLOBAL",
-              quote: await quoteGlobalSend({ amount: payoutAmount, destinationCountry: targetCountry, asset }),
+              quote: await quoteGlobalSend({ amount, destinationCountry: targetCountry, asset }),
+              amount,
+              quotedAt: now(),
             },
       );
       setReviewOpen(true);
@@ -900,7 +925,7 @@ export function FiatSend({ asset }: { asset: string }) {
         note={
           withdrawalQuote && withdrawalQuote.totalDebited > fiatAvailable
             ? `With the fee this is more than your ${formatMoney(fiatAvailable, fiatCurrency)} balance. Withdraw a little less.`
-            : overFiatBalance
+            : fiatQuote && fiatQuote.amount > fiatAvailable
               ? `This is more than your ${formatMoney(fiatAvailable, fiatCurrency)} balance. Add money to send it.`
               : isOwnAccountPayout
                 ? "Usually arrives within the hour; some banks take longer."
@@ -909,7 +934,7 @@ export function FiatSend({ asset }: { asset: string }) {
         confirmLabel={
           withdrawalQuote ? `Withdraw ${money(withdrawalQuote.totalDebited, withdrawalQuote.currency)}` : "Confirm"
         }
-        confirmDisabled={overFiatBalance || (!!withdrawalQuote && withdrawalQuote.totalDebited > fiatAvailable)}
+        confirmDisabled={(!!fiatQuote && fiatQuote.amount > fiatAvailable) || (!!withdrawalQuote && withdrawalQuote.totalDebited > fiatAvailable)}
         onConfirm={handleGlobalPayout}
         onClose={() => {
           setReviewOpen(false);
