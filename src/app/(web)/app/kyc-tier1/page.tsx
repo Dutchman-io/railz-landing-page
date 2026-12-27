@@ -85,6 +85,8 @@ export default function KycTier1Page() {
   const isBusiness = user?.accountType === "BUSINESS";
 
   const [bvn, setBvn] = useState("");
+  // Sending money needs both numbers, so they are asked for together.
+  const [nin, setNin] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [occupation, setOccupation] = useState("");
   const [addressLine1, setAddressLine1] = useState("");
@@ -155,7 +157,7 @@ export default function KycTier1Page() {
   };
 
   const onSubmit = async () => {
-    if (bvn.length !== 11 || !detailsReady || !selfie) return;
+    if (bvn.length !== 11 || nin.length !== 11 || !detailsReady || !selfie) return;
     setOutcome(null);
     setSubmitting(true);
     try {
@@ -163,6 +165,7 @@ export default function KycTier1Page() {
 
       const result = await submitTier1({
         bvn,
+        nin,
         dateOfBirth,
         occupation: occupation.trim(),
         addressLine1: addressLine1.trim(),
@@ -206,7 +209,7 @@ export default function KycTier1Page() {
   };
 
   const stepNumber = step === "bvn" ? "1" : step === "details" ? "2" : "3";
-  const stepName = step === "bvn" ? "BVN" : step === "details" ? "Your details" : "Photo";
+  const stepName = step === "bvn" ? "BVN and NIN" : step === "details" ? "Your details" : "Photo";
   const shown = outcome ?? priorRejection;
 
   return (
@@ -253,6 +256,19 @@ export default function KycTier1Page() {
               value={bvn}
               onChange={(e) => {
                 setBvn(e.target.value.replace(/\D/g, ""));
+                setOutcome(null);
+              }}
+            />
+          )}
+          {step === "bvn" && (
+            <Input
+              label={isBusiness ? "Director's NIN" : "Your NIN"}
+              placeholder="11-digit NIN"
+              inputMode="numeric"
+              maxLength={11}
+              value={nin}
+              onChange={(e) => {
+                setNin(e.target.value.replace(/\D/g, ""));
                 setOutcome(null);
               }}
             />
@@ -342,7 +358,7 @@ export default function KycTier1Page() {
                 setStep("details");
               }}
               // Length only. Whether the number is real is the server's answer.
-              disabled={bvn.length !== 11}
+              disabled={bvn.length !== 11 || nin.length !== 11}
               block
             >
               Continue
@@ -367,7 +383,7 @@ export default function KycTier1Page() {
           )}
           {step === "photo" && (
             <div className="flex flex-col gap-2">
-              <Button onClick={() => void onSubmit()} loading={submitting} disabled={bvn.length !== 11 || !detailsReady || !selfie || checkingSelfie} block>
+              <Button onClick={() => void onSubmit()} loading={submitting} disabled={bvn.length !== 11 || nin.length !== 11 || !detailsReady || !selfie || checkingSelfie} block>
                 Verify
               </Button>
               <Button variant="ghost" onClick={() => setStep("details")} disabled={submitting} block>

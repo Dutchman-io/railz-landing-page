@@ -140,6 +140,15 @@ export const submitTier1 = async (
   return unwrap(response);
 };
 
+/**
+ * Add the NIN to an identity verified on the BVN alone. Sending money needs
+ * both numbers. The server checks it against the BVN and says what is wrong
+ * when it does not match.
+ */
+export const addNin = async (nin: string): Promise<void> => {
+  await api.post<ApiEnvelope<{ ninOnFile: true }>>("/kyc/nin", { nin });
+};
+
 export const uploadKycDocument = async (
   doc: LocalDocument,
 ): Promise<UploadedDocument> => {
