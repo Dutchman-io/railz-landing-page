@@ -6,9 +6,12 @@
  * register and listens to the browser's `online` event instead of NetInfo.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { api, setUnauthorizedHandler } from "@/lib/api";
 import { secureStorage } from "@/lib/secureStorage";
 import { logout } from "@/lib/sessions";
+import { clearBalancePrefs } from "@/lib/balancePrefs";
+import { clearStashedTransactions } from "@/components/history/txStash";
 import type { AuthUser, SignInResponse } from "@/types/api";
 
 interface AuthState {
@@ -31,21 +34,35 @@ const isUnauthorized = (err: unknown): boolean =>
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [state, setState] = useState<AuthState>({ user: null, status: "loading", stale: false });
+  const queryClient = useQueryClient();
+
+  // Everything cached for the signed-in person: fetched data (balances,
+  // deposit accounts, crypto addresses...) and their per-user browser
+  // storage. Cleared whenever a session ends or begins, so whoever uses this
+  // browser next never sees the last person's money.
+  const forgetUser = useCallback(() => {
+    queryClient.cancelQueries();
+    queryClient.clear();
+    void clearBalancePrefs();
+    clearStashedTransactions();
+  }, [queryClient]);
 
   const signOut = useCallback(async () => {
     const refreshToken = await secureStorage.getRefreshToken();
     if (refreshToken) await logout(refreshToken);
     await secureStorage.clear();
+    forgetUser();
     setState({ user: null, status: "unauthenticated", stale: false });
-  }, []);
+  }, [forgetUser]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
       void secureStorage.clear();
+      forgetUser();
       setState({ user: null, status: "unauthenticated", stale: false });
     });
     return () => setUnauthorizedHandler(null);
-  }, []);
+  }, [forgetUser]);
 
   const refreshUser = useCallback(async () => {
     try {
@@ -91,11 +108,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       ...(twoFactorCode ? { twoFactorCode } : {}),
     });
     const { user, accessToken, refreshToken } = res.data;
+    forgetUser();
     await secureStorage.setAccessToken(accessToken);
     await secureStorage.setRefreshToken(refreshToken);
     await secureStorage.setUser(user);
     setState({ user, status: "authenticated", stale: false });
-  }, []);
+  }, [forgetUser]);
 
   const value = useMemo<AuthContextValue>(
     () => ({ ...state, signIn, signOut, refreshUser }),

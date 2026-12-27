@@ -108,12 +108,16 @@ export const formatMoney = (amount: number, currency: string): string => {
 };
 
 /**
- * The number in an amount the user typed, or NaN. A comma is read as the
- * decimal point ("1,5" is 1.5, never 15), and more than one separator is
- * refused rather than guessed at.
+ * The number in an amount the user typed, or NaN. Commas grouping thousands
+ * are dropped ("1,000" and "1,000.50" are 1000 and 1000.5). Any other single
+ * comma is read as the decimal point ("1,5" is 1.5, never 15), and anything
+ * else with more than one separator is refused rather than guessed at.
  */
 export const parseAmountInput = (raw: string): number => {
   const cleaned = raw.replace(/[^0-9.,]/g, "");
+  if (/^[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(cleaned)) {
+    return Number(cleaned.replace(/,/g, ""));
+  }
   if ((cleaned.match(/[.,]/g) ?? []).length > 1) return NaN;
   return Number(cleaned.replace(",", "."));
 };

@@ -15,7 +15,7 @@ import { isChargedFee, NO_HIDDEN_FEES_SHORT } from "@/lib/fees";
 import { toQuoteParameters, useRate } from "@/lib/rates";
 import { featureState, useFeatures } from "@/lib/features";
 import { creditedAmount, executeBuy, executeSell, lockBuyQuote, lockSellQuote } from "@/lib/ramp";
-import { friendlyErrorMessage } from "@/lib/api";
+import { apiErrorStatus, friendlyErrorMessage } from "@/lib/api";
 import { BALANCES_KEY, balanceOf, useBalances } from "@/lib/wallet";
 import { formatMoney, currencyName, isStablecoin, parseAmountInput } from "@/lib/currency";
 import { useCurrencyCatalogue } from "@/lib/currencies";
@@ -27,7 +27,18 @@ import type { BlockchainNetwork, Quote } from "@/types/api";
 const countdown = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 type Mode = "buy" | "sell";
-type Notice = { tone: "danger" | "success"; title: string; body: string };
+type Notice = { tone: "danger" | "success" | "warning"; title: string; body: string };
+
+/**
+ * Whether a failed execute is a definite "no": the server answered with a
+ * 4xx, so nothing moved (it hands the quote back on a refusal). A timeout,
+ * a dropped connection or a 5xx says nothing about whether the conversion
+ * went through, so the same quote must be checked, never a new one taken.
+ */
+const isDefiniteRejection = (err: unknown): boolean => {
+  const status = apiErrorStatus(err);
+  return status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429;
+};
 
 export default function ConvertPage() {
   const { user } = useAuth();
@@ -59,6 +70,11 @@ export default function ConvertPage() {
       : (networkOptions[0].value as BlockchainNetwork);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
+  // The execute of `quote` got no clear answer (timeout, network, 5xx). Until
+  // it is resolved the quote is kept and only re-checked with its own id:
+  // the server lets a quote be executed once, so a re-check can never convert
+  // twice, while a fresh quote could.
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -124,47 +140,67 @@ export default function ConvertPage() {
     }
   };
 
-  const onConfirmBuy = async () => {
-    if (!quote || quoteExpired || submitting) return;
+  const onConfirm = async () => {
+    if (!quote || submitting) return;
+    // A first attempt needs a live quote; a re-check of an unconfirmed one
+    // goes to the server whatever the countdown says.
+    if (!unconfirmed && quoteExpired) return;
+    const recheck = unconfirmed;
     setSubmitting(true);
     setNotice(null);
     try {
-      const result = await executeBuy(quote.id);
+      let success: Notice;
+      if (mode === "buy") {
+        const result = await executeBuy(quote.id);
+        success = {
+          tone: "success",
+          title: "Purchase complete",
+          body: `${creditedAmount(result).toLocaleString("en-US", { maximumFractionDigits: 6 })} ${
+            result.asset ?? asset
+          } was added to your balance.`,
+        };
+      } else {
+        const result = await executeSell(quote.id);
+        success = {
+          tone: "success",
+          title: "Sale complete",
+          body: `${formatMoney(result.fiatCredited, result.fiatCurrency)} was added to your ${currencyName(result.fiatCurrency)} balance.`,
+        };
+      }
       await queryClient.invalidateQueries({ queryKey: BALANCES_KEY });
       setQuote(null);
+      setUnconfirmed(false);
       setInput("");
-      setNotice({
-        tone: "success",
-        title: "Purchase complete",
-        body: `${creditedAmount(result).toLocaleString("en-US", { maximumFractionDigits: 6 })} ${
-          result.asset ?? asset
-        } was added to your balance.`,
-      });
+      setNotice(success);
     } catch (err) {
-      setSecondsLeft(0);
-      setNotice({ tone: "danger", title: "Buy failed", body: friendlyErrorMessage(err, "Something went wrong.") });
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const onConfirmSell = async () => {
-    if (!quote || quoteExpired || submitting) return;
-    setSubmitting(true);
-    setNotice(null);
-    try {
-      const result = await executeSell(quote.id);
-      await queryClient.invalidateQueries({ queryKey: BALANCES_KEY });
-      setQuote(null);
-      setInput("");
-      setNotice({
-        tone: "success",
-        title: "Sale complete",
-        body: `${formatMoney(result.fiatCredited, result.fiatCurrency)} was added to your ${currencyName(result.fiatCurrency)} balance.`,
-      });
-    } catch (err) {
-      setSecondsLeft(0);
-      setNotice({ tone: "danger", title: "Sell failed", body: friendlyErrorMessage(err, "Something went wrong.") });
+      const what = mode === "buy" ? "purchase" : "sale";
+      // Whatever happened, the balance may have changed.
+      void queryClient.invalidateQueries();
+      if (!isDefiniteRejection(err)) {
+        setUnconfirmed(true);
+        setNotice({
+          tone: "warning",
+          title: `Checking your ${what}`,
+          body: `We could not confirm whether your ${what} went through. Check your balance, or check again below. Do not start a new one until you know.`,
+        });
+      } else if (recheck) {
+        // The quote is gone: used by the first attempt, or expired before
+        // it reached the server. Only the balance and history can tell.
+        setUnconfirmed(false);
+        setSecondsLeft(0);
+        setNotice({
+          tone: "warning",
+          title: `We could not confirm your ${what}`,
+          body: `This quote can no longer be used: either your ${what} went through or the quote expired. Check your balance and history before you try again.`,
+        });
+      } else {
+        setSecondsLeft(0);
+        setNotice({
+          tone: "danger",
+          title: mode === "buy" ? "Buy failed" : "Sell failed",
+          body: friendlyErrorMessage(err, "Something went wrong."),
+        });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -180,6 +216,8 @@ export default function ConvertPage() {
           label="Direction"
           value={mode}
           onChange={(m) => {
+            // An unconfirmed conversion is resolved before anything else.
+            if (unconfirmed) return;
             setMode(m);
             if (m === "buy") setSellByFiat(false);
             setInput("");
@@ -303,28 +341,34 @@ export default function ConvertPage() {
             ))}
           </dl>
           <NoHiddenFees />
-          {quoteExpired ? (
+          {unconfirmed ? null : quoteExpired ? (
             <p className="text-center text-sm text-danger">Quote expired — rates move, so grab a fresh one.</p>
           ) : (
             <p className="text-center text-sm text-primary tabular">Locked rate expires in {countdown(secondsLeft)}</p>
           )}
-          {quoteExpired ? (
+          {unconfirmed ? (
+            <Button block onClick={() => void onConfirm()} loading={submitting} disabled={submitting}>
+              Check again
+            </Button>
+          ) : quoteExpired ? (
             <Button block onClick={() => void onReview()} loading={submitting}>
               Get a new quote
             </Button>
           ) : (
             <Button
               block
-              onClick={() => void (mode === "buy" ? onConfirmBuy() : onConfirmSell())}
+              onClick={() => void onConfirm()}
               loading={submitting}
               disabled={submitting}
             >
               {mode === "buy" ? "Confirm purchase" : "Confirm sale"}
             </Button>
           )}
-          <Button block variant="ghost" onClick={() => setQuote(null)}>
-            Edit amount
-          </Button>
+          {!unconfirmed && (
+            <Button block variant="ghost" onClick={() => setQuote(null)}>
+              Edit amount
+            </Button>
+          )}
         </Card>
       )}
 

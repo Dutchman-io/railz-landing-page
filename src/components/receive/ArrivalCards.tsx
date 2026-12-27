@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { NetworkPicker } from "@/components/convert/Chips";
 import { AddressQr } from "./AddressQr";
 import { useDepositAddresses, useVirtualAccount, initiateFundingCharge, type FundingCharge } from "@/lib/wallet";
-import { currencyName } from "@/lib/currency";
+import { currencyName, parseAmountInput } from "@/lib/currency";
 import { networkLabel } from "@/lib/networks";
 import { toNetworkOptions, useDepositNetworks } from "@/lib/depositNetworks";
 import { friendlyErrorMessage } from "@/lib/api";
@@ -90,7 +90,7 @@ export function ChargeFundingCard({ currency }: { currency: string }) {
   const fundingReference = useActionReference("fund");
 
   const submit = async () => {
-    const value = Number(amount);
+    const value = parseAmountInput(amount);
     if (!(value > 0)) {
       setError("Enter an amount to fund");
       return;

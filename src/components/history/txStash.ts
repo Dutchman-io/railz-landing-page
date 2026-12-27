@@ -23,3 +23,15 @@ export function readStashedTransaction(id: string): LedgerActivity | null {
     return null;
   }
 }
+
+/** Drop every stashed transaction, when the person they belong to signs out. */
+export function clearStashedTransactions(): void {
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const k = sessionStorage.key(i);
+      if (k?.startsWith("zemfi-tx:")) sessionStorage.removeItem(k);
+    }
+  } catch {
+    // Storage blocked: nothing was stashed.
+  }
+}

@@ -38,3 +38,9 @@ export async function setStoredBalanceHidden(hidden: boolean): Promise<void> {
     await SecureStore.deleteItemAsync(HIDDEN_KEY);
   }
 }
+
+/** Forget both, when the person who chose them signs out. */
+export async function clearBalancePrefs(): Promise<void> {
+  await SecureStore.deleteItemAsync(CURRENCY_KEY);
+  await SecureStore.deleteItemAsync(HIDDEN_KEY);
+}
