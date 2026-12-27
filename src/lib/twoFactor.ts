@@ -59,8 +59,22 @@ export async function setupTwoFactor(): Promise<TwoFactorSetup> {
   return res.data;
 }
 
-export async function enableTwoFactor(token: string): Promise<void> {
-  await api.post('/authentication/2fa/enable', { token }, { retry: false });
+/**
+ * Confirm setup with a code from the new authenticator. The server also
+ * wants proof the account owner is here: without `twoFactorCode` it answers
+ * 403 TWO_FACTOR_REQUIRED (method email), and the emailed code goes in
+ * `twoFactorCode` on the retry -- the usual step-up flow. Sent only when
+ * given, so a server from before the check still accepts the call.
+ */
+export async function enableTwoFactor(
+  token: string,
+  twoFactorCode?: string,
+): Promise<void> {
+  await api.post(
+    '/authentication/2fa/enable',
+    { token, ...(twoFactorCode ? { twoFactorCode } : {}) },
+    { retry: false },
+  );
 }
 
 export async function disableTwoFactor(token: string): Promise<void> {

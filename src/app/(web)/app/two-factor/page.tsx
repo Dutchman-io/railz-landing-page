@@ -68,6 +68,10 @@ export default function TwoFactorPage() {
   const [emailBusy, setEmailBusy] = useState(false);
   const [offCode, setOffCode] = useState("");
   const [offCodeAsked, setOffCodeAsked] = useState(false);
+  // Enabling also needs an emailed code, proving the account owner is here
+  // and not just someone holding the session.
+  const [enableEmailCode, setEnableEmailCode] = useState("");
+  const [enableEmailAsked, setEnableEmailAsked] = useState(false);
 
   const refreshStatus = () => queryClient.invalidateQueries({ queryKey: TWO_FACTOR_KEY });
 
@@ -113,13 +117,23 @@ export default function TwoFactorPage() {
     setBusy(true);
     setError(null);
     try {
-      await enableTwoFactor(code.trim());
+      await enableTwoFactor(code.trim(), enableEmailCode.trim() || undefined);
       setSetup(null);
       setCode("");
+      setEnableEmailCode("");
+      setEnableEmailAsked(false);
       await refreshStatus();
       toast("Two-factor enabled. Your account is now protected.");
     } catch (err) {
-      setError({ title: "Invalid code", body: friendlyErrorMessage(err, "Try again.") });
+      if (isTwoFactorRequired(err)) {
+        // Emails a code (a fresh one if the last was refused).
+        const prompt = await stepUpPrompt(err, enableEmailAsked);
+        setEnableEmailAsked(true);
+        setEnableEmailCode("");
+        setError({ title: prompt.title, body: prompt.message });
+      } else {
+        setError({ title: "Invalid code", body: friendlyErrorMessage(err, "Try again.") });
+      }
     } finally {
       setBusy(false);
     }
@@ -155,10 +169,15 @@ export default function TwoFactorPage() {
     </Alert>
   );
 
-  const submitOn = (action: () => Promise<void>) => (e: React.FormEvent) => {
-    e.preventDefault();
-    if (code.trim().length >= 6 && !busy) void action();
-  };
+  // Once the server has asked for the emailed code, enabling waits for it.
+  const enableEmailReady = !enableEmailAsked || enableEmailCode.trim().length >= 6;
+
+  const submitOn =
+    (action: () => Promise<void>, ready = true) =>
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      if (code.trim().length >= 6 && ready && !busy) void action();
+    };
 
   return (
     <div className="max-w-xl">
@@ -184,7 +203,7 @@ export default function TwoFactorPage() {
         </Card>
       ) : setup ? (
         <Card>
-          <form className="flex flex-col gap-4" onSubmit={submitOn(confirmEnable)}>
+          <form className="flex flex-col gap-4" onSubmit={submitOn(confirmEnable, enableEmailReady)}>
             <p className="font-semibold">1. Scan this in your authenticator app</p>
             <OtpQr value={setup.otpauthUrl} />
             <p className="font-semibold">Or enter this key manually</p>
@@ -198,8 +217,15 @@ export default function TwoFactorPage() {
             </button>
             <p className="font-semibold">2. Enter the 6-digit code it shows</p>
             <CodeInput label="Authenticator code" value={code} onChange={(e) => setCode(e.target.value)} />
+            {enableEmailAsked && (
+              <CodeInput
+                label="Code from your email"
+                value={enableEmailCode}
+                onChange={(e) => setEnableEmailCode(e.target.value)}
+              />
+            )}
             {errorAlert}
-            <Button type="submit" loading={busy} disabled={code.trim().length < 6}>
+            <Button type="submit" loading={busy} disabled={code.trim().length < 6 || !enableEmailReady}>
               Enable two-factor
             </Button>
           </form>
