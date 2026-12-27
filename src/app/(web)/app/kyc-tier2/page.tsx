@@ -33,7 +33,8 @@ export default function KycTier2Page() {
   const [front, setFront] = useState<LocalDocument | null>(null);
   const [back, setBack] = useState<LocalDocument | null>(null);
   const [idType, setIdType] = useState<IdDocumentType>("NATIONAL_ID");
-  // The NIN is cross-checked against the Tier 1 BVN at this tier.
+  // Optional: the NIN given at Tier 1 (or added since) is used when this is
+  // left empty. Older verifications that have none still need it here.
   const [nin, setNin] = useState("");
   // Optional here. A utility bill evidences the address declared at Tier 1;
   // it is what Tier 3 checks, so giving it now lets that check reuse it.
@@ -84,7 +85,7 @@ export default function KycTier2Page() {
         throw new Error(uploadFailureMessage(uploadErr, { subject: "Your photos", plural: true, sizes, oversized }));
       }
       await submitTier2({
-        nin,
+        ...(nin.length === 11 ? { nin } : {}),
         idType,
         documentStorageKey: frontUp.storageKey,
         ...(backUp ? { documentBackStorageKey: backUp.storageKey } : {}),
@@ -141,13 +142,13 @@ export default function KycTier2Page() {
           </div>
 
           <Input
-            label="NIN"
+            label="NIN (if you have not added it yet)"
             value={nin}
             onChange={(e) => setNin(e.target.value.replace(/\D/g, "").slice(0, 11))}
             inputMode="numeric"
             placeholder="11 digits"
             disabled={submitting}
-            hint="Checked against the BVN you gave at Tier 1 — the two have to name the same person."
+            hint="Leave empty if you gave your NIN with your BVN. Otherwise it is checked against your BVN — the two have to name the same person."
           />
 
           <div className="flex flex-col gap-2">
@@ -165,7 +166,7 @@ export default function KycTier2Page() {
 
           {/* A declined document leaves the form up — say why before they retry. */}
           <Alert>{shownError}</Alert>
-          <Button onClick={() => void onSubmit()} loading={submitting} disabled={!front || (backRequired && !back) || nin.length !== 11} block>
+          <Button onClick={() => void onSubmit()} loading={submitting} disabled={!front || (backRequired && !back) || (nin.length > 0 && nin.length !== 11)} block>
             Submit for review
           </Button>
         </Card>

@@ -63,6 +63,8 @@ export interface ApiEnvelope<T> {
 export interface Tier1KycRequest {
   /** Exactly 11 digits. */
   bvn: string;
+  /** Exactly 11 digits. Sending money needs both the BVN and the NIN. */
+  nin?: string;
   /** yyyy-mm-dd. Matched against the date of birth NIBSS holds for the BVN. */
   dateOfBirth: string;
   occupation: string;
@@ -98,8 +100,8 @@ export type IdDocumentType =
  * still accepted by the server for old builds, but this app no longer sends them.
  */
 export interface Tier2KycRequest {
-  /** Exactly 11 digits. Cross-checked against the BVN from Tier 1. */
-  nin: string;
+  /** Exactly 11 digits. Optional: the NIN given at Tier 1 is used otherwise. */
+  nin?: string;
   idType: IdDocumentType;
   /** FRONT, or the data page of a passport. */
   documentStorageKey: string;

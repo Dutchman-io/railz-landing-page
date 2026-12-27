@@ -155,6 +155,13 @@ export const setVerificationRequiredHandler = (
   verificationRequiredHandler = handler;
 };
 
+// Fired on a 403 whose code is NIN_REQUIRED: verified, but sending money needs
+// the NIN as well as the BVN. Opens the "Add your NIN" modal.
+let ninRequiredHandler: (() => void) | null = null;
+export const setNinRequiredHandler = (handler: (() => void) | null): void => {
+  ninRequiredHandler = handler;
+};
+
 // Silent access-token refresh. On a 401 we exchange the stored refresh token for
 // a fresh pair before giving up — so an expired access token is renewed in the
 // background instead of bouncing the user to sign-in. Concurrent 401s share one
@@ -363,6 +370,9 @@ async function rawRequest<T>(
       (response.status === 403 && code === "KYC_REQUIRED"))
   ) {
     verificationRequiredHandler?.();
+  }
+  if (!options.background && response.status === 403 && code === "NIN_REQUIRED") {
+    ninRequiredHandler?.();
   }
 
   if (!response.ok) {
