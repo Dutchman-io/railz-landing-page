@@ -239,6 +239,12 @@ export interface Quote {
   /** ZemFi's own fee, in the fiat; 0 when none applies. Optional only so a
    * server that predates it still parses. */
   partnerFee?: number;
+  /** exchangeFee plus partnerFee, in the fiat. With allInRate, absent from a
+   * server that predates them. */
+  totalFee?: number;
+  /** Fiat per coin with every fee included: the rate to show. The amounts are
+   * worked out from `rate` and the fees, not from this. */
+  allInRate?: number;
   /** Seconds until the locked price can no longer be executed. */
   expiresIn: number;
 }

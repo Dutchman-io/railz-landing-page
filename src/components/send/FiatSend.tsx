@@ -19,6 +19,7 @@ import {
   PAYMENT_PURPOSE_LABEL,
   PAYMENT_PURPOSE_OPTIONS,
   exchangeRateLabel,
+  rateIncludesFees,
   getWithdrawalQuote,
   sendFeeTotal,
   deliverySpeed,
@@ -621,17 +622,20 @@ export function FiatSend({ asset }: { asset: string }) {
   // theirs are shown apart rather than one understated total.
   const reviewFeeRows = (quote: GlobalSendQuote): ReviewRow[] => {
     const cents = (n: number) => Math.round(n * 100) / 100;
+    // The rate shown already carries these, so they are not a further charge.
+    const included = rateIncludesFees(quote);
+    const feeLabel = included ? "Fees (included in rate)" : "Conversion fee";
     const total = sendFeeTotal(quote);
     if (total !== null) {
-      return isChargedFee(total) ? [["Conversion fee", money(cents(total), quote.sourceCurrency)]] : [];
+      return isChargedFee(total) ? [[feeLabel, money(cents(total), quote.sourceCurrency)]] : [];
     }
     const ours = (quote.partnerFee || 0) + (quote.transferFee || 0);
     return [
       ...(isChargedFee(ours)
-        ? ([["Conversion fee", money(cents(ours), quote.sourceCurrency)]] satisfies ReviewRow[])
+        ? ([[feeLabel, money(cents(ours), quote.sourceCurrency)]] satisfies ReviewRow[])
         : []),
       ...(quote.providerFee
-        ? ([["Delivery fee", money(quote.providerFee.amount, quote.providerFee.currency)]] satisfies ReviewRow[])
+        ? ([[included ? "Delivery fee (included in rate)" : "Delivery fee", money(quote.providerFee.amount, quote.providerFee.currency)]] satisfies ReviewRow[])
         : []),
     ];
   };

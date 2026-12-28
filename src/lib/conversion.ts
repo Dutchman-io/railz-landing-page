@@ -5,14 +5,16 @@
 // is never returned on its own (it is internal pricing). Applying it again
 // here would charge the user twice.
 //
-// Fees are never folded into the rate or into any other figure. Each one is
-// shown as its own line before the user confirms:
+// The rates endpoint includes ZemFi's percentage fee in its rate, and a locked
+// quote carries `allInRate`, with every fee in it. The review shows that rate
+// and one fee line marked as included. A server that sends no `allInRate`
+// gives rates before fees, and the review then lists each fee on its own:
 //
 //  - Exchange fee (sells only): the exchange's fixed execution fee, a flat
 //    amount of the asset being sold, converted at the same rate as the rest.
-//  - ZemFi fee (buy or sell, may be 0): our own fee, in the fiat. It is only
-//    known once a quote is locked, so the pre-quote preview cannot include it;
-//    the review shows the server's figure.
+//  - ZemFi fee (buy or sell, may be 0): our own fee, in the fiat. Any fixed
+//    part is only known once a quote is locked; the review shows the server's
+//    figure.
 //
 // Nothing goes on chain (a conversion is a ledger move between two balances),
 // so there is no gas; the withdrawal fee is charged separately, when fiat
@@ -21,7 +23,7 @@
 // The arithmetic matches the server's quote exactly:
 //   sell: destination = (amount - exchangeFee) * rate - zemfiFee
 //   buy:  destination = (amount - zemfiFee) / rate
-// The preview below computes it with zemfiFee = 0 (unknown until the quote);
+// The preview below takes no zemfiFee off (its percentage is in the rate);
 // the review always shows the locked quote's own numbers.
 //
 // Amounts are plain numbers; coins are rounded to 6 dp and fiat to 2 dp so the
@@ -84,6 +86,24 @@ export function assetForFiat(
 ): number {
   if (!positive(targetFiat) || !positive(params.rate)) return 0;
   return round(targetFiat / params.rate + sellExchangeFeeAsset(params), 6);
+}
+
+/**
+ * The rate and single fee a review shows when the server prices them in: the
+ * rate already carries the fee, so the fee is not a further charge. Null from
+ * a server that sends no all-in rate.
+ */
+export function allInPrice(
+  quote: Quote,
+): { rate: number; totalFee: number } | null {
+  if (quote.allInRate === undefined || !positive(quote.allInRate)) return null;
+  const fees = quoteFees(quote);
+  return {
+    rate: quote.allInRate,
+    totalFee: nonNegative(
+      quote.totalFee ?? fees.exchangeFeeFiat + fees.zemfiFee,
+    ),
+  };
 }
 
 /** A locked quote's fees, each as its own figure for the review. */
