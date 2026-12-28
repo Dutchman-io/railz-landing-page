@@ -10,7 +10,7 @@ import { Alert } from "@/components/ui/Alert";
 import { CurrencyPicker } from "@/components/common/CurrencyPicker";
 import { NoHiddenFees } from "@/components/common/NoHiddenFees";
 import { NetworkPicker, Segmented } from "@/components/convert/Chips";
-import { assetForFiat, calcBuy, calcSell, quoteFees, sellExchangeFeeAsset, sellExchangeFeeFiat } from "@/lib/conversion";
+import { allInPrice, assetForFiat, calcBuy, calcSell, quoteFees, sellExchangeFeeAsset, sellExchangeFeeFiat } from "@/lib/conversion";
 import { isChargedFee, NO_HIDDEN_FEES_SHORT } from "@/lib/fees";
 import { toQuoteParameters, useRate } from "@/lib/rates";
 import { featureState, useFeatures } from "@/lib/features";
@@ -394,7 +394,9 @@ const formatCoin = (value: number, code: string): string =>
   `${value.toLocaleString("en-US", { maximumFractionDigits: 6 })} ${code}`;
 
 /**
- * The review lines for a locked quote, all from the server's numbers:
+ * The review lines for a locked quote, all from the server's numbers. The rate
+ * has every fee in it and the fees are one line marked as included; a server
+ * with no all-in rate gets each fee on its own line. Either way the amounts are
  *   sell: You receive = You sell x Rate - Exchange fee - ZemFi fee
  *   buy:  You get     = (You pay - ZemFi fee) / Rate
  */
@@ -405,8 +407,12 @@ const reviewRows = (quote: Quote, mode: Mode): (readonly [label: string, value: 
   const rows: (readonly [string, string])[] = [];
   if (mode === "buy") rows.push(["You pay", formatMoney(quote.sourceAmount, quote.sourceCurrency)]);
   else rows.push(["You sell", formatCoin(quote.sourceAmount, quote.sourceCurrency)]);
-  rows.push(["Rate", `${formatMoney(quote.rate, fiat)}/${coin}`]);
-  if (isChargedFee(fees.exchangeFeeFiat)) {
+  const allIn = allInPrice(quote);
+  rows.push(["Rate", `${formatMoney(allIn?.rate ?? quote.rate, fiat)}/${coin}`]);
+  if (allIn && isChargedFee(allIn.totalFee)) {
+    rows.push(["Fees (included in rate)", formatMoney(allIn.totalFee, fiat)]);
+  }
+  if (!allIn && isChargedFee(fees.exchangeFeeFiat)) {
     rows.push([
       "Exchange fee",
       fees.exchangeFeeAsset > 0
@@ -414,7 +420,7 @@ const reviewRows = (quote: Quote, mode: Mode): (readonly [label: string, value: 
         : formatMoney(fees.exchangeFeeFiat, fiat),
     ]);
   }
-  if (isChargedFee(fees.zemfiFee)) rows.push(["ZemFi fee", formatMoney(fees.zemfiFee, fiat)]);
+  if (!allIn && isChargedFee(fees.zemfiFee)) rows.push(["ZemFi fee", formatMoney(fees.zemfiFee, fiat)]);
   if (mode === "buy") rows.push(["You get", formatCoin(quote.destinationAmount, quote.destinationCurrency)]);
   else rows.push(["You receive", formatMoney(quote.destinationAmount, quote.destinationCurrency)]);
   return rows;

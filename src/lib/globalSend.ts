@@ -295,7 +295,7 @@ function formatRate(amount: number, currency: string): string {
  * ours, the transfer fee and the payout partner's (which covers delivery).
  * The partner's is priced in dollars or the destination currency and is
  * turned into the sender's with the quote's own rates. The margin is not
- * added: it is inside the rate, which the review shows beside it.
+ * added: it is what converting costs, not a fee taken from the amount.
  *
  * Null when the partner's fee is in a currency this cannot convert: the
  * review then shows it on its own line rather than understate the total.
@@ -329,15 +329,33 @@ export function sendFeeTotal(quote: GlobalSendQuote): number | null {
 }
 
 /**
- * The exchange rate behind a quote, always priced in what the customer pays
- * with: one unit of the destination currency in the sender's currency
- * ("1 GHS = ₦103.20"), which is `rate` (sender per asset) over
- * `destinationRate` (destination per asset). Where the corridor has no
- * quotable destination rate, the conversion into the coin is all there is to
- * show; null when nothing converts at all.
+ * What one unit of the destination currency costs the customer with every fee
+ * included: all they pay over all that arrives. Null where nothing changes
+ * currency, or the quote has no estimate to work it out from.
+ */
+function allInRate(quote: GlobalSendQuote): number | null {
+  const received = quote.estimatedDestinationAmount;
+  if (quote.sourceCurrency === quote.destinationCurrency) return null;
+  if (!received || !(received > 0) || !(quote.sourceAmount > 0)) return null;
+  return quote.sourceAmount / received;
+}
+
+/** Whether the rate shown already carries the fees (see exchangeRateLabel). */
+export function rateIncludesFees(quote: GlobalSendQuote): boolean {
+  return allInRate(quote) !== null;
+}
+
+/**
+ * The rate behind a quote, priced in what the customer pays with: one unit of
+ * the destination currency in the sender's ("1 GHS = ₦103.20"), every fee
+ * included, so the amount typed over this rate is what arrives. With no
+ * estimate it falls back to the conversion alone, before fees; null when
+ * nothing converts at all.
  */
 export function exchangeRateLabel(quote: GlobalSendQuote): string | null {
   const { sourceCurrency: src, destinationCurrency: dest } = quote;
+  const allIn = allInRate(quote);
+  if (allIn !== null) return `1 ${dest} = ${formatRate(allIn, src)}`;
   if (quote.destinationRate && quote.destinationRate > 0 && quote.rate > 0) {
     if (src === dest) return null;
     return `1 ${dest} = ${formatRate(quote.rate / quote.destinationRate, src)}`;
