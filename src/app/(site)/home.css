@@ -123,7 +123,7 @@ h2{font-family:var(--display); font-weight:600; margin:0; font-size:clamp(1.95re
 .slot p{margin:0; font-size:14.5px; color:var(--ink-2)}
 
 .safe{margin-top:clamp(26px,3.5vw,38px); display:grid;
-  grid-template-columns:repeat(4,minmax(0,1fr)); gap:32px 28px}
+  grid-template-columns:repeat(3,minmax(0,1fr)); gap:32px 28px}
 .safe h3{display:inline-block; margin:0 0 7px; padding-top:14px; border-top:3px solid var(--blue);
   font-family:var(--display); font-weight:600; font-size:1.05rem; letter-spacing:-.018em}
 .safe div:nth-child(even) h3{border-top-color:var(--amber)}
