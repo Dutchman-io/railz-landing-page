@@ -67,6 +67,22 @@ function WebIcon() {
   );
 }
 
+/**
+ * The card processor's certification, not ours: keep the second line. On its
+ * own, "PCI DSS" would claim a certification ZemFi does not hold.
+ */
+function PciBadge() {
+  return (
+    <p className="pci">
+      <svg width="36" height="36" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M16 2.5 27 6.6v8.2c0 7-4.6 12-11 14.7C9.6 26.8 5 21.8 5 14.8V6.6L16 2.5Z" fill="currentColor" />
+        <path d="m10.5 15.5 4 4 7.5-8" fill="none" stroke="var(--card)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <span><b>PCI DSS</b><small>Held by our card processor</small></span>
+    </p>
+  );
+}
+
 /* The store buttons, plus the web app. Shared by the hero and the closing CTA. */
 function GetTheApp() {
   return (
@@ -120,6 +136,7 @@ export default function HomePage() {
                 abroad, and hold a stablecoin balance in between.
               </p>
               <GetTheApp />
+              <PciBadge />
               <p className="note">Free to download. Verification is needed before your first transfer.</p>
             </div>
 
