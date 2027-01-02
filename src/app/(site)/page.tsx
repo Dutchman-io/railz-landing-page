@@ -201,7 +201,8 @@ export default function HomePage() {
               <div className="rv"><h3>Two-factor on transfers</h3><p>Every transfer needs a code from your authenticator app before money leaves your balance.</p></div>
               <div className="rv"><h3>Biometric unlock</h3><p>Open the app with Face ID or your fingerprint, so no one else can get in if they pick up your phone.</p></div>
               <div className="rv"><h3>No double payments</h3><p>If your connection drops and you tap again, your money is still only sent once.</p></div>
-              <div className="rv"><h3>Safe card payments</h3><p>When someone pays you by card, a PCI DSS certified provider takes the payment on its own secure page. ZemFi never sees the card details.</p></div>
+              <div className="rv"><h3>PCI DSS card payments</h3><p>When someone pays you by card, a PCI DSS certified provider takes the payment on its own secure page. ZemFi never sees the card details.</p></div>
+              <div className="rv"><h3>Your data, your rights</h3><p>Under Nigeria’s Data Protection Act, you can ask to see, correct or delete the data we hold about you. Our <a href="/privacy">privacy policy</a> explains how.</p></div>
             </div>
           </section>
         </div>
